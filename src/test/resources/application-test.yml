@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:village;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+app:
+  mail:
+    mode: log
+  jwt:
+    secret: test-only-jwt-secret-not-for-production-0123456789
+  auth:
+    code-pepper: test-only-pepper-not-for-production
