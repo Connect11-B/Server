@@ -16,6 +16,7 @@ public enum ApiSpec implements CustomResponseKind {
     LOGOUT("POST", "/api/v1/auth/logout", "로그아웃", HttpStatus.NO_CONTENT),
     PASSWORD_RESET("POST", "/api/v1/password/reset", "비밀번호 재설정", HttpStatus.OK),
     ITEM_CATEGORIES("GET", "/api/v1/categories", "공개 물품 카테고리 조회", HttpStatus.OK),
+    ITEM_LIST("GET", "/api/v1/items", "공개 물품 목록 조회", HttpStatus.OK),
     UNKNOWN(null, null, "알 수 없는 API", HttpStatus.OK);
 
     private final String method;
