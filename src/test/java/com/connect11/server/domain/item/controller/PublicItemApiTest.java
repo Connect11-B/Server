@@ -1,0 +1,126 @@
+package com.connect11.server.domain.item.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PublicItemApiTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    @BeforeEach
+    void seedItems() {
+        jdbcTemplate.update("delete from items");
+        insertItem("ST-001", "Blue Vest", "Clothing", "ACTIVE");
+        insertItem("ST-002", "Science Kit", "Study", "ACTIVE");
+        insertItem("ST-003", "Blue Notebook", "Study", "ACTIVE");
+        insertItem("ST-004", "Hidden Chair", "Hidden", "STOPPED");
+    }
+
+    @Test
+    void 카테고리는_ACTIVE_물품에_있는_값만_중복없이_정렬해_비회원에게_공개한다() throws Exception {
+        mockMvc.perform(get("/api/v1/categories"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.api.name").value("공개 물품 카테고리 조회"))
+                .andExpect(jsonPath("$.data").isArray())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0]").value("Clothing"))
+                .andExpect(jsonPath("$.data[1]").value("Study"));
+    }
+
+    @Test
+    void 공개_물품_검색은_이름과_자산코드를_대소문자_구분없이_찾는다() throws Exception {
+        mockMvc.perform(get("/api/v1/items").param("query", " bLuE "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.api.name").value("공개 물품 목록 조회"))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].name").value("Blue Vest"))
+                .andExpect(jsonPath("$.data.items[1].name").value("Blue Notebook"));
+
+        mockMvc.perform(get("/api/v1/items").param("query", "st-003"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].assetCode").value("ST-003"));
+    }
+
+    @Test
+    void 물품_목록은_분류와_상태를_필터하고_cursor로_다음_페이지를_이어간다() throws Exception {
+        MvcResult firstPage = mockMvc.perform(get("/api/v1/items")
+                        .param("category", "Study")
+                        .param("operationStatus", "ACTIVE")
+                        .param("pageSize", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].name").value("Science Kit"))
+                .andExpect(jsonPath("$.data.items[0].operationStatus").value("ACTIVE"))
+                .andReturn();
+
+        String cursor = OBJECT_MAPPER.readTree(firstPage.getResponse().getContentAsString())
+                .path("data").path("nextCursor").asText();
+        mockMvc.perform(get("/api/v1/items").param("category", "Study").param("pageSize", "1").param("cursor", cursor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].name").value("Blue Notebook"))
+                .andExpect(jsonPath("$.data.nextCursor").isEmpty());
+
+        mockMvc.perform(get("/api/v1/items").param("operationStatus", "INSPECTION"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(0));
+    }
+
+    @Test
+    void 카테고리에_ACTIVE_물품이_없으면_400_INVALID_FILTER를_반환한다() throws Exception {
+        mockMvc.perform(get("/api/v1/items").param("category", "Hidden"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_FILTER"));
+    }
+
+    @Test
+    void 범위를_벗어난_요청_값은_명세된_400_오류를_반환한다() throws Exception {
+        for (String pageSize : new String[]{"0", "101"}) {
+            mockMvc.perform(get("/api/v1/items").param("pageSize", pageSize))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
+        mockMvc.perform(get("/api/v1/items").param("query", "a".repeat(101)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        mockMvc.perform(get("/api/v1/items").param("operationStatus", "AVAILABLE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_FILTER"));
+    }
+
+    @Test
+    void 잘못된_cursor는_400_INVALID_CURSOR를_반환한다() throws Exception {
+        for (String cursor : new String[]{"invalid!", "AAAAAAAAAAA"}) {
+            mockMvc.perform(get("/api/v1/items").param("cursor", cursor))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_CURSOR"));
+        }
+    }
+
+    private void insertItem(String assetCode, String name, String category, String status) {
+        jdbcTemplate.update("insert into items (asset_code, name, category, operation_status) values (?, ?, ?, ?)",
+                assetCode, name, category, status);
+    }
+}
