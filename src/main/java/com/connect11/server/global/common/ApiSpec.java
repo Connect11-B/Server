@@ -17,6 +17,9 @@ public enum ApiSpec implements CustomResponseKind {
     PASSWORD_RESET("POST", "/api/v1/password/reset", "비밀번호 재설정", HttpStatus.OK),
     ITEM_CATEGORIES("GET", "/api/v1/categories", "공개 물품 카테고리 조회", HttpStatus.OK),
     ITEM_LIST("GET", "/api/v1/items", "공개 물품 목록 조회", HttpStatus.OK),
+    ITEM_DETAIL("GET", "/api/v1/items/{itemId}", "물품 상세 조회", HttpStatus.OK),
+    ITEM_CREATE("POST", "/api/v1/admin/items", "물품 등록", HttpStatus.CREATED),
+    ITEM_UPDATE("PATCH", "/api/v1/admin/items/{itemId}", "물품 정보 수정", HttpStatus.OK),
     UNKNOWN(null, null, "알 수 없는 API", HttpStatus.OK);
 
     private final String method;
@@ -35,6 +38,8 @@ public enum ApiSpec implements CustomResponseKind {
                 return spec;
             }
         }
+        if ("GET".equalsIgnoreCase(method) && uri.matches("/api/v1/items/[^/]+")) return ITEM_DETAIL;
+        if ("PATCH".equalsIgnoreCase(method) && uri.matches("/api/v1/admin/items/[^/]+")) return ITEM_UPDATE;
         return UNKNOWN;
     }
 }

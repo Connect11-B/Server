@@ -1,7 +1,12 @@
 package com.connect11.server.domain.item.service;
 
+import com.connect11.server.domain.item.dto.ItemCreateRequest;
+import com.connect11.server.domain.item.dto.ItemCreatedResponse;
+import com.connect11.server.domain.item.dto.ItemDetailResponse;
 import com.connect11.server.domain.item.dto.ItemListResponse;
 import com.connect11.server.domain.item.dto.ItemSummary;
+import com.connect11.server.domain.item.dto.ItemUpdateRequest;
+import com.connect11.server.domain.item.dto.ItemUpdatedResponse;
 import com.connect11.server.domain.item.entity.Item;
 import com.connect11.server.domain.item.entity.ItemOperationStatus;
 import com.connect11.server.domain.item.exception.ItemErrorCode;
@@ -13,6 +18,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +56,39 @@ public class ItemService {
         List<Item> page = hasNext ? results.subList(0, size) : results;
         String nextCursor = hasNext ? encodeCursor(page.getLast().getId()) : null;
         return new ItemListResponse(page.stream().map(ItemSummary::from).toList(), nextCursor);
+    }
+
+    @Transactional
+    public ItemCreatedResponse create(ItemCreateRequest request) {
+        // shortcut: category registration is inferred from existing items because there is no category table; add one for standalone category management.
+        if (!itemRepository.existsByCategory(request.category())) {
+            throw new BusinessException(ItemErrorCode.INVALID_CATEGORY);
+        }
+        if (itemRepository.existsByAssetCode(request.assetCode())) {
+            throw new BusinessException(ItemErrorCode.ASSET_CODE_DUPLICATE);
+        }
+        Item item = Item.create(request.assetCode(), request.name(), request.category(), request.description(),
+                request.storageLocation(), request.imageUrl());
+        try {
+            return ItemCreatedResponse.from(itemRepository.saveAndFlush(item));
+        } catch (DataIntegrityViolationException exception) {
+            throw new BusinessException(ItemErrorCode.ASSET_CODE_DUPLICATE);
+        }
+    }
+
+    @Transactional
+    public ItemUpdatedResponse update(long itemId, ItemUpdateRequest request) {
+        Item item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new BusinessException(ItemErrorCode.ITEM_NOT_FOUND));
+        item.update(request.name(), request.description(), request.storageLocation(), request.imageUrl());
+        return ItemUpdatedResponse.from(item);
+    }
+
+    public ItemDetailResponse findPublicItem(long itemId) {
+        Item item = itemRepository.findById(itemId)
+                .filter(candidate -> candidate.getOperationStatus() == ItemOperationStatus.ACTIVE)
+                .orElseThrow(() -> new BusinessException(ItemErrorCode.ITEM_NOT_FOUND));
+        return ItemDetailResponse.from(item);
     }
 
     private static ItemOperationStatus parseStatus(String status) {
