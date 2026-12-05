@@ -11,6 +11,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface ItemRepository extends JpaRepository<Item, Long> {
 
+    boolean existsByAssetCode(String assetCode);
+
+    boolean existsByCategory(String category);
+
     boolean existsByCategoryAndOperationStatusIn(String category, Set<ItemOperationStatus> statuses);
 
     @Query("""
