@@ -131,7 +131,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private boolean matches(String rawPassword, String hash) {
-        boolean tooLong = rawPassword.getBytes(StandardCharsets.UTF_8).length > PasswordPolicy.MAX_LENGTH;
+        boolean tooLong = rawPassword.getBytes(StandardCharsets.UTF_8).length > PasswordPolicy.BCRYPT_MAX_BYTES;
         boolean matched = passwordEncoder.matches(tooLong ? "" : rawPassword, hash);
         return matched && !tooLong;
     }
