@@ -37,7 +37,7 @@ public class AdminAccountInitializer implements ApplicationRunner {
             throw new IllegalStateException("ADMIN_EMAIL 형식이 올바르지 않습니다.");
         }
         if (!PasswordPolicy.isValid(admin.password())) {
-            throw new IllegalStateException("ADMIN_PASSWORD가 비밀번호 정책(10~72자, 영문자와 숫자 포함)을 충족하지 않습니다.");
+            throw new IllegalStateException("ADMIN_PASSWORD가 비밀번호 정책(8~20자, 영문자와 숫자 포함)을 충족하지 않습니다.");
         }
         String name = isBlank(admin.name()) ? "관리자" : admin.name().trim();
         if (name.length() > MAX_NAME_LENGTH) {
