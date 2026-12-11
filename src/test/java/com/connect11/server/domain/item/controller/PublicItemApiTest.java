@@ -27,6 +27,8 @@ class PublicItemApiTest {
     private JdbcTemplate jdbcTemplate;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private Long publicItemId;
+    private Long hiddenItemId;
 
     @BeforeEach
     void seedItems() {
@@ -35,6 +37,8 @@ class PublicItemApiTest {
         insertItem("ST-002", "Science Kit", "Study", "ACTIVE");
         insertItem("ST-003", "Blue Notebook", "Study", "ACTIVE");
         insertItem("ST-004", "Hidden Chair", "Hidden", "STOPPED");
+        publicItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "ST-001");
+        hiddenItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "ST-004");
     }
 
     @Test
@@ -46,6 +50,36 @@ class PublicItemApiTest {
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0]").value("Clothing"))
                 .andExpect(jsonPath("$.data[1]").value("Study"));
+    }
+
+    @Test
+    void 비회원은_ACTIVE_물품의_공개_상세_계약을_조회할_수_있다() throws Exception {
+        mockMvc.perform(get("/api/v1/items/{itemId}", publicItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_DETAIL"))
+                .andExpect(jsonPath("$.data.itemId").value(publicItemId.intValue()))
+                .andExpect(jsonPath("$.data.assetCode").value("ST-001"))
+                .andExpect(jsonPath("$.data.name").value("Blue Vest"))
+                .andExpect(jsonPath("$.data.category").value("Clothing"))
+                .andExpect(jsonPath("$.data.operationStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.isRentable").value(true));
+    }
+
+    @Test
+    void 상세_조회는_잘못된_ID를_400으로_없는_물품과_비공개_물품을_같은_404로_숨긴다() throws Exception {
+        mockMvc.perform(get("/api/v1/items/not-a-number"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/v1/items/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_DETAIL"))
+                .andExpect(jsonPath("$.error.code").value("ITEM_NOT_FOUND"));
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", hiddenItemId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_DETAIL"))
+                .andExpect(jsonPath("$.error.code").value("ITEM_NOT_FOUND"));
     }
 
     @Test
