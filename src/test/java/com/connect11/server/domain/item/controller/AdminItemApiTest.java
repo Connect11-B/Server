@@ -1,0 +1,172 @@
+package com.connect11.server.domain.item.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import com.connect11.server.domain.auth.repository.RefreshSessionStore;
+import com.connect11.server.domain.user.entity.Role;
+import com.connect11.server.global.security.JwtProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AdminItemApiTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private JwtProvider jwtProvider;
+
+    @MockitoBean
+    private RefreshSessionStore sessionStore;
+
+    private Long seedItemId;
+    private Long hiddenItemId;
+
+    @BeforeEach
+    void seedItems() {
+        when(sessionStore.isActive(any(), any())).thenReturn(true);
+        jdbcTemplate.update("delete from items");
+        jdbcTemplate.update("insert into items (asset_code, name, category, operation_status, description, storage_location, image_url) values (?, ?, ?, ?, ?, ?, ?)",
+                "SEED-001", "기존 계산기", "전자기기", "ACTIVE", "기존 설명", "본관 1층", "https://example.edu/old.jpg");
+        seedItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "SEED-001");
+        jdbcTemplate.update("insert into items (asset_code, name, category, operation_status) values (?, ?, ?, ?)",
+                "HIDDEN-001", "수리 중 계산기", "전자기기", "INSPECTION");
+        hiddenItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "HIDDEN-001");
+    }
+
+    @Test
+    void 관리자가_물품을_등록하면_201과_ACTIVE_상태를_반환한다() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assetCode":"NEW-001","name":"공학용 계산기","category":"전자기기",
+                                 "description":"공학용","storageLocation":"본관 2층","imageUrl":"https://example.edu/new.jpg"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_CREATE"))
+                .andExpect(jsonPath("$.data.itemId").isNumber())
+                .andExpect(jsonPath("$.data.assetCode").value("NEW-001"))
+                .andExpect(jsonPath("$.data.operationStatus").value("ACTIVE"));
+    }
+
+    @Test
+    void 등록은_관리자만_할_수_있다() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+
+        mockMvc.perform(post("/api/v1/admin/items")
+                        .header("Authorization", "Bearer " + jwtProvider.createAccessToken(1L, Role.STUDENT, "student-session"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 등록_필수값이_없거나_분류가_등록되지_않으면_400이다() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(post("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assetCode":"NEW-002","name":"계산기","category":"미등록 분류","storageLocation":"본관"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_CATEGORY"));
+    }
+
+    @Test
+    void 관리번호가_중복되면_409를_반환한다() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assetCode":"SEED-001","name":"중복 물품","category":"전자기기","storageLocation":"본관"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_CREATE"))
+                .andExpect(jsonPath("$.error.code").value("ASSET_CODE_DUPLICATE"));
+    }
+
+    @Test
+    void 관리자가_수정하면_허용된_필드와_수정_시각을_반환한다() throws Exception {
+        mockMvc.perform(patch("/api/v1/admin/items/{itemId}", seedItemId)
+                        .header("Authorization", adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"새 계산기","description":"상태 양호","storageLocation":"본관 3층",
+                                 "imageUrl":"https://example.edu/updated.jpg"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_UPDATE"))
+                .andExpect(jsonPath("$.data.itemId").value(seedItemId.intValue()))
+                .andExpect(jsonPath("$.data.name").value("새 계산기"))
+                .andExpect(jsonPath("$.data.updatedAt").exists());
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", seedItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.description").value("상태 양호"))
+                .andExpect(jsonPath("$.data.storageLocation").value("본관 3층"))
+                .andExpect(jsonPath("$.data.imageUrl").value("https://example.edu/updated.jpg"));
+    }
+
+    @Test
+    void 존재하지_않는_물품을_수정하면_404를_반환한다() throws Exception {
+        mockMvc.perform(patch("/api/v1/admin/items/999999")
+                        .header("Authorization", adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"없는 물품\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_UPDATE"))
+                .andExpect(jsonPath("$.error.code").value("ITEM_NOT_FOUND"));
+    }
+
+    @Test
+    void 공개_상세는_ACTIVE_물품만_반환하고_나머지는_404로_숨긴다() throws Exception {
+        mockMvc.perform(get("/api/v1/items/{itemId}", seedItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_DETAIL"))
+                .andExpect(jsonPath("$.data.assetCode").value("SEED-001"))
+                .andExpect(jsonPath("$.data.operationStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.isRentable").value(true));
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", hiddenItemId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_DETAIL"))
+                .andExpect(jsonPath("$.error.code").value("ITEM_NOT_FOUND"));
+    }
+
+    private String adminToken() {
+        return "Bearer " + jwtProvider.createAccessToken(2L, Role.ADMIN, "admin-session");
+    }
+}
