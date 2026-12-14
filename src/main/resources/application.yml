@@ -1,6 +1,10 @@
 spring:
   application:
     name: village-server
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   jackson:
     time-zone: Asia/Seoul
   jpa:
@@ -35,3 +39,5 @@ app:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
     name: ${ADMIN_NAME:관리자}
+  files:
+    storage-dir: ${FILE_STORAGE_DIR:/var/lib/village/files}

@@ -21,3 +21,5 @@ app:
     cookie-secure: false
   mail:
     mode: log
+  files:
+    storage-dir: ${FILE_STORAGE_DIR:./data/files}
