@@ -35,7 +35,7 @@ public class SmtpVerificationMailSender implements VerificationMailSender {
                 인증 코드: %s
 
                 10분 안에 입력해 주세요.
-                본인이 요청하지 않았다면 이 메일을 무시하세요. 인증 코드는 누구에게도 알려주지 마세요.
+                본인이 요청하지 않았다면 이 메일을   무시하세요. 인증 코드는 누구에게도 알려주지 마세요.
                 """.formatted(code));
         mailSender.send(message);
     }
