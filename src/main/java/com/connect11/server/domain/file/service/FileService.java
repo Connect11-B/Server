@@ -10,7 +10,10 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.NoSuchFileException;
+import java.util.Optional;
 import javax.imageio.ImageIO;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -54,10 +57,26 @@ public class FileService {
         try {
             StoredFile file = fileRepository.saveAndFlush(
                     StoredFile.create(type, originalFilename, storageFilename, content.length));
-            return new FileUploadResponse(file.getId(), null);
+            return new FileUploadResponse(file.getId(), "/api/v1/files/images/" + file.getId());
         } catch (RuntimeException exception) {
             storageService.delete(storageFilename);
             throw exception;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public ImageContent readPublicImage(long fileId) {
+        Optional<StoredFile> file = fileRepository.findById(fileId);
+        if (file.isEmpty()) {
+            return defaultImage();
+        }
+        try {
+            return new ImageContent(storageService.read(file.get().getStorageFilename()), false);
+        } catch (IOException exception) {
+            if (exception instanceof NoSuchFileException) {
+                return defaultImage();
+            }
+            throw new BusinessException(FileErrorCode.FILE_READ_FAILED);
         }
     }
 
@@ -93,6 +112,17 @@ public class FileService {
             throw new BusinessException(FileErrorCode.INVALID_FILE);
         }
         return clean;
+    }
+
+    private static ImageContent defaultImage() {
+        try {
+            return new ImageContent(new ClassPathResource("static/default-item-image.png").getContentAsByteArray(), true);
+        } catch (IOException exception) {
+            throw new BusinessException(FileErrorCode.FILE_READ_FAILED);
+        }
+    }
+
+    public record ImageContent(byte[] bytes, boolean fallback) {
     }
 
 }
