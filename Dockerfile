@@ -10,6 +10,8 @@ RUN chmod +x gradlew \
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /workspace/app.jar /app/app.jar
+RUN mkdir -p /var/lib/village/files && chown -R 10001:10001 /var/lib/village
+VOLUME ["/var/lib/village/files"]
 USER 10001:10001
 EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=prod

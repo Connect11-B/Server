@@ -23,5 +23,22 @@ services:
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD를 .env에 설정하세요}"]
     ports:
       - "127.0.0.1:6379:6379"
+  server:
+    build: .
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-village}
+      REDIS_HOST: redis
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${FILE_STORAGE_HOST_PATH:?FILE_STORAGE_HOST_PATH를 .env에 설정하세요}:/var/lib/village/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
 volumes:
   pg-data:
