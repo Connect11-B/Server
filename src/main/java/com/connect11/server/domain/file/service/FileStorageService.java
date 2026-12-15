@@ -30,6 +30,10 @@ public class FileStorageService {
         }
     }
 
+    public byte[] read(String filename) throws IOException {
+        return Files.readAllBytes(filePath(filename));
+    }
+
     public void delete(String filename) {
         try {
             Files.deleteIfExists(filePath(filename));

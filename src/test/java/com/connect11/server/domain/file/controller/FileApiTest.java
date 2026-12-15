@@ -2,7 +2,10 @@ package com.connect11.server.domain.file.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,6 +14,7 @@ import com.connect11.server.domain.user.entity.Role;
 import com.connect11.server.global.security.JwtProvider;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.imageio.ImageIO;
@@ -20,6 +24,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
@@ -66,14 +72,14 @@ class FileApiTest {
     }
 
     @Test
-    void 관리자는_물품이미지를_UUID파일명으로_업로드하고_원본명을_보관한다() throws Exception {
+    void 관리자는_물품이미지를_UUID파일명으로_업로드하고_인라인으로_조회한다() throws Exception {
         byte[] png = png();
         MvcResult upload = mockMvc.perform(multipart("/api/v1/admin/files/images")
                         .file(new MockMultipartFile("file", "../original.png", "image/png", png))
                         .header("Authorization", token(Role.ADMIN)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.api.featureCode").value("ITEM_IMAGE_UPLOAD"))
-                .andExpect(jsonPath("$.data.url").doesNotExist())
+                .andExpect(jsonPath("$.data.url").isNotEmpty())
                 .andReturn();
 
         long fileId = new com.fasterxml.jackson.databind.ObjectMapper()
@@ -86,6 +92,18 @@ class FileApiTest {
         org.assertj.core.api.Assertions.assertThat(originalName).isEqualTo("original.png");
         org.assertj.core.api.Assertions.assertThat(Files.exists(Path.of(storageDir, storedName))).isTrue();
 
+        mockMvc.perform(get("/api/v1/files/images/{fileId}", fileId))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("inline")))
+                .andExpect(header().string("Cache-Control", "public, max-age=86400, s-maxage=31536000, immutable"))
+                .andExpect(content().bytes(png));
+
+        Files.delete(Path.of(storageDir, storedName));
+        mockMvc.perform(get("/api/v1/files/images/{fileId}", fileId))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "public, max-age=60, s-maxage=300"))
+                .andExpect(content().bytes(defaultImage()));
     }
 
     @Test
@@ -111,6 +129,15 @@ class FileApiTest {
     }
 
     @Test
+    void 없는_이미지ID는_기본이미지를_반환한다() throws Exception {
+        mockMvc.perform(get("/api/v1/files/images/999999"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(header().string("Cache-Control", "public, max-age=60, s-maxage=300"))
+                .andExpect(content().bytes(defaultImage()));
+    }
+
+    @Test
     void 크기가_5MiB를_초과하면_거부한다() throws Exception {
         byte[] png = new byte[5 * 1024 * 1024 + 1];
         byte[] signature = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
@@ -130,6 +157,12 @@ class FileApiTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ImageIO.write(image, "png", output);
         return output.toByteArray();
+    }
+
+    private byte[] defaultImage() throws Exception {
+        try (InputStream input = new ClassPathResource("static/default-item-image.png").getInputStream()) {
+            return input.readAllBytes();
+        }
     }
 
     private String token(Role role) {
