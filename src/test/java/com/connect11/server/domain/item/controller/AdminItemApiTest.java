@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.connect11.server.domain.auth.repository.RefreshSessionStore;
 import com.connect11.server.domain.user.entity.Role;
 import com.connect11.server.global.security.JwtProvider;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -161,6 +163,96 @@ class AdminItemApiTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
         }
+    }
+
+    @Test
+    void 관리자는_숨김_물품까지_목록을_커서로_조회한다() throws Exception {
+        MvcResult firstPage = mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("pageSize", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.api.featureCode").value("ADMIN_ITEM_LIST"))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].itemId").value(seedItemId.intValue()))
+                .andExpect(jsonPath("$.data.items[0].operationStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.nextCursor").isNotEmpty())
+                .andReturn();
+        String cursor = new ObjectMapper().readTree(firstPage.getResponse().getContentAsString())
+                .path("data").path("nextCursor").asText();
+
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("pageSize", "1")
+                        .param("cursor", cursor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].itemId").value(hiddenItemId.intValue()))
+                .andExpect(jsonPath("$.data.items[0].operationStatus").value("INSPECTION"))
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+    }
+
+    @Test
+    void 관리자_목록은_검색과_상태_필터를_적용하고_빈결과는_빈목록을_반환한다() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("query", "수리 중")
+                        .param("category", "전자기기")
+                        .param("operationStatus", "INSPECTION"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].itemId").value(hiddenItemId.intValue()));
+
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("query", "없는 물품"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+    }
+
+    @Test
+    void 관리자_목록은_잘못된_검색_필터_페이지값과_cursor를_거부한다() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("query", "a".repeat(101)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("pageSize", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("category", "없는 분류"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_FILTER"));
+
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("operationStatus", "UNKNOWN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_FILTER"));
+
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .param("cursor", "invalid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_CURSOR"));
+    }
+
+    @Test
+    void 관리자_목록은_관리자만_접근할_수_있다() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/items"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+
+        mockMvc.perform(get("/api/v1/admin/items")
+                        .header("Authorization", "Bearer " + jwtProvider.createAccessToken(
+                                1L, Role.STUDENT, "student-session")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
     }
 
     @Test

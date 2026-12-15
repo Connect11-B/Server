@@ -15,6 +15,7 @@ import com.connect11.server.global.exception.BusinessException;
 import com.connect11.server.global.exception.ErrorCode;
 import java.nio.ByteBuffer;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,17 @@ public class ItemService {
     /** • 기술 처리: pageSize보다 한 건 더 조회해 다음 페이지 존재 여부를 판별합니다. */
     public ItemListResponse findPublicItems(String query, String category, String status, Integer pageSize,
                                             String cursor) {
+        return findItems(query, category, status, pageSize, cursor, PUBLIC_STATUSES, true);
+    }
+
+    public ItemListResponse findAdminItems(String query, String category, String status, Integer pageSize,
+                                           String cursor) {
+        return findItems(query, category, status, pageSize, cursor,
+                EnumSet.allOf(ItemOperationStatus.class), false);
+    }
+
+    private ItemListResponse findItems(String query, String category, String status, Integer pageSize, String cursor,
+                                       Set<ItemOperationStatus> statuses, boolean publicCategoriesOnly) {
         String normalizedQuery = query == null ? null : query.trim();
         if (normalizedQuery != null && normalizedQuery.codePointCount(0, normalizedQuery.length()) > 100) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);
@@ -44,12 +56,15 @@ public class ItemService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);
         }
         ItemOperationStatus operationStatus = parseStatus(status);
-        if (category != null && !itemRepository.existsByCategoryAndOperationStatusIn(category, PUBLIC_STATUSES)) {
+        boolean categoryExists = category == null || (publicCategoriesOnly
+                ? itemRepository.existsByCategoryAndOperationStatusIn(category, statuses)
+                : itemRepository.existsByCategory(category));
+        if (!categoryExists) {
             throw new BusinessException(ItemErrorCode.INVALID_FILTER);
         }
         Long cursorId = decodeCursor(cursor);
         int size = pageSize == null ? 20 : pageSize;
-        List<Item> results = itemRepository.findPublicItems(PUBLIC_STATUSES, cursorId, category, operationStatus,
+        List<Item> results = itemRepository.findItems(statuses, cursorId, category, operationStatus,
                 normalizedQuery == null || normalizedQuery.isEmpty() ? null : normalizedQuery,
                 PageRequest.of(0, size + 1));
         boolean hasNext = results.size() > size;
