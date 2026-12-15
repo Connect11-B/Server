@@ -152,6 +152,18 @@ class AdminItemApiTest {
     }
 
     @Test
+    void 이름과_보관위치에_공백만_입력하면_400을_반환한다() throws Exception {
+        for (String body : new String[] {"{\"name\":\"   \"}", "{\"storageLocation\":\" \\t \"}"}) {
+            mockMvc.perform(patch("/api/v1/admin/items/{itemId}", seedItemId)
+                            .header("Authorization", adminToken())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
+    }
+
+    @Test
     void 공개_상세는_ACTIVE_물품만_반환하고_나머지는_404로_숨긴다() throws Exception {
         mockMvc.perform(get("/api/v1/items/{itemId}", seedItemId))
                 .andExpect(status().isOk())
