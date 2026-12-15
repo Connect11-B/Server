@@ -34,7 +34,8 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ${FILE_STORAGE_HOST_PATH:?FILE_STORAGE_HOST_PATH를 .env에 설정하세요}:/var/lib/village/files
+      - ${FILE_STORAGE_HOST_PATH:-/srv/village/files}:/var/lib/village/files
+      - ${FILE_BACKUP_HOST_PATH:-/srv/village/backups}:/var/backups/village
     depends_on:
       postgres:
         condition: service_healthy
