@@ -13,6 +13,7 @@ import com.connect11.server.domain.auth.repository.RefreshSessionStore;
 import com.connect11.server.domain.user.entity.Role;
 import com.connect11.server.global.security.JwtProvider;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +60,12 @@ class InquiryApiTest {
         adminId = insertUser("admin@dgsw.hs.kr", "관리자", "ADMIN-1", "ADMIN");
         itemId = insertItem("ITEM-001", "공학용 계산기", "전자기기", "ACTIVE");
         hiddenItemId = insertItem("ITEM-002", "수리 중 계산기", "전자기기", "INSPECTION");
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbcTemplate.update("delete from inquiry_messages");
+        jdbcTemplate.update("delete from inquiries");
     }
 
     @Test

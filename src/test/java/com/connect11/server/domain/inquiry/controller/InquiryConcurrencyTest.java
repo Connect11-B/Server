@@ -77,8 +77,10 @@ class InquiryConcurrencyTest {
     }
 
     @AfterEach
-    void shutdown() {
+    void cleanUp() {
         executor.shutdownNow();
+        jdbcTemplate.update("delete from inquiry_messages");
+        jdbcTemplate.update("delete from inquiries");
     }
 
     @Test
