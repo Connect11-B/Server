@@ -106,7 +106,7 @@ public class InquiryServiceImpl implements InquiryService {
     public InquiryMessageCreatedResponse addMessage(AuthUser user, UUID inquiryId,
                                                     InquiryMessageCreateRequest request) {
         String content = validateContent(request == null ? null : request.content());
-        Inquiry inquiry = inquiryRepository.findById(inquiryId)
+        Inquiry inquiry = inquiryRepository.findByIdForUpdate(inquiryId)
                 .orElseThrow(() -> new CustomException(InquiryErrorCode.INQUIRY_NOT_FOUND));
         if (!canAccess(user, inquiry)) {
             throw new CustomException(ErrorCode.FORBIDDEN);
@@ -124,7 +124,11 @@ public class InquiryServiceImpl implements InquiryService {
     @Override
     @Transactional
     public InquiryStatusResponse changeStatus(AuthUser user, UUID inquiryId, InquiryStatusUpdateRequest request) {
-        Inquiry inquiry = loadAccessible(user, inquiryId, "문의 접근 권한이 없습니다.");
+        Inquiry inquiry = inquiryRepository.findByIdForUpdate(inquiryId)
+                .orElseThrow(() -> new CustomException(InquiryErrorCode.INQUIRY_NOT_FOUND));
+        if (!canAccess(user, inquiry)) {
+            throw new CustomException(InquiryErrorCode.INQUIRY_ACCESS_DENIED, "문의 접근 권한이 없습니다.");
+        }
         if (inquiry.getStatus() == request.status()) {
             throw new CustomException(InquiryErrorCode.INQUIRY_STATUS_CONFLICT);
         }
