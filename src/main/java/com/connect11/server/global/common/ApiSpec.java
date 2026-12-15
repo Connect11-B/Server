@@ -20,6 +20,7 @@ public enum ApiSpec implements CustomResponseKind {
     ITEM_DETAIL("GET", "/api/v1/items/{itemId}", "물품 상세 조회", HttpStatus.OK),
     ITEM_CREATE("POST", "/api/v1/admin/items", "물품 등록", HttpStatus.CREATED),
     ITEM_UPDATE("PATCH", "/api/v1/admin/items/{itemId}", "물품 정보 수정", HttpStatus.OK),
+    ITEM_STATUS_UPDATE("PATCH", "/api/v1/admin/items/{itemId}/status", "물품 운영 상태 변경", HttpStatus.OK),
     UNKNOWN(null, null, "알 수 없는 API", HttpStatus.OK);
 
     private final String method;
@@ -39,6 +40,9 @@ public enum ApiSpec implements CustomResponseKind {
             }
         }
         if ("GET".equalsIgnoreCase(method) && uri.matches("/api/v1/items/[^/]+")) return ITEM_DETAIL;
+        if ("PATCH".equalsIgnoreCase(method) && uri.matches("/api/v1/admin/items/[^/]+/status")) {
+            return ITEM_STATUS_UPDATE;
+        }
         if ("PATCH".equalsIgnoreCase(method) && uri.matches("/api/v1/admin/items/[^/]+")) return ITEM_UPDATE;
         return UNKNOWN;
     }
