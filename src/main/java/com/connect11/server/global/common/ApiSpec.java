@@ -15,6 +15,10 @@ public enum ApiSpec implements CustomResponseKind {
     AUTH_REFRESH("POST", "/api/v1/auth/refresh", "토큰 재발급", HttpStatus.OK),
     LOGOUT("POST", "/api/v1/auth/logout", "로그아웃", HttpStatus.NO_CONTENT),
     PASSWORD_RESET("POST", "/api/v1/password/reset", "비밀번호 재설정", HttpStatus.OK),
+    OPERATING_HOURS_READ("GET", "/api/v1/operating/hours", "운영 시간 조회", HttpStatus.OK),
+    OPERATING_HOURS_UPSERT("PUT", "/api/v1/admin/operating/hours", "운영 시간 등록 및 수정", HttpStatus.OK),
+    OPERATING_EXCEPTION_READ("GET", "/api/v1/operating/exceptions", "휴무 및 예외 일정 조회", HttpStatus.OK),
+    OPERATING_EXCEPTION_CREATE("POST", "/api/v1/admin/operating/exceptions", "휴무 및 예외 일정 등록", HttpStatus.CREATED),
     UNKNOWN(null, null, "알 수 없는 API", HttpStatus.OK);
 
     private final String method;
