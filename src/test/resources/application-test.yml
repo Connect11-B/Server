@@ -9,6 +9,8 @@ spring:
 app:
   mail:
     mode: log
+  files:
+    storage-dir: ${java.io.tmpdir}/village-file-test
   jwt:
     secret: test-only-jwt-secret-not-for-production-0123456789
   auth:

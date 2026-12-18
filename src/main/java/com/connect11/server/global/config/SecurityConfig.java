@@ -66,13 +66,12 @@ public class SecurityConfig {
                                 "/api/v1/items",
                                 "/api/v1/items/*",
                                 "/api/v1/operating/hours",
-                                "/api/v1/operating/exceptions",
-                                "/api/v1/files/images/*").permitAll()
+                                "/api/v1/operating/exceptions").permitAll()
 
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 
                         .requestMatchers(HttpMethod.POST, "/api/v1/rentals", "/api/v1/rentals/*/cancel",
-                                "/api/v1/inquiries", "/api/v1/files/signatures").hasRole("STUDENT")
+                                "/api/v1/inquiries").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.GET, "/api/v1/rentals/me", "/api/v1/rentals/me/*",
                                 "/api/v1/inquiries/me").hasRole("STUDENT")
 

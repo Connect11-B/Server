@@ -1,0 +1,138 @@
+package com.connect11.server.domain.file.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.connect11.server.domain.auth.repository.RefreshSessionStore;
+import com.connect11.server.domain.user.entity.Role;
+import com.connect11.server.global.security.JwtProvider;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class FileApiTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private JwtProvider jwtProvider;
+
+    @Value("${app.files.storage-dir}")
+    private String storageDir;
+
+    @MockitoBean
+    private RefreshSessionStore sessionStore;
+
+    @BeforeEach
+    void cleanFiles() throws Exception {
+        when(sessionStore.isActive(any(), any())).thenReturn(true);
+        jdbcTemplate.update("delete from stored_files");
+        Path root = Path.of(storageDir);
+        if (Files.exists(root)) {
+            try (var files = Files.list(root)) {
+                files.forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (Exception exception) {
+                        throw new IllegalStateException(exception);
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void 관리자는_물품이미지를_UUID파일명으로_업로드하고_원본명을_보관한다() throws Exception {
+        byte[] png = png();
+        MvcResult upload = mockMvc.perform(multipart("/api/v1/admin/files/images")
+                        .file(new MockMultipartFile("file", "../original.png", "image/png", png))
+                        .header("Authorization", token(Role.ADMIN)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.api.featureCode").value("ITEM_IMAGE_UPLOAD"))
+                .andExpect(jsonPath("$.data.url").doesNotExist())
+                .andReturn();
+
+        long fileId = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(upload.getResponse().getContentAsString()).path("data").path("fileId").asLong();
+        String storedName = jdbcTemplate.queryForObject(
+                "select storage_filename from stored_files where file_id = ?", String.class, fileId);
+        String originalName = jdbcTemplate.queryForObject(
+                "select original_filename from stored_files where file_id = ?", String.class, fileId);
+        org.assertj.core.api.Assertions.assertThat(storedName).matches("[0-9a-f-]{36}\\.png");
+        org.assertj.core.api.Assertions.assertThat(originalName).isEqualTo("original.png");
+        org.assertj.core.api.Assertions.assertThat(Files.exists(Path.of(storageDir, storedName))).isTrue();
+
+    }
+
+    @Test
+    void 이미지_업로드는_관리자만_할_수_있다() throws Exception {
+        mockMvc.perform(multipart("/api/v1/admin/files/images").file(imageFile()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+
+        mockMvc.perform(multipart("/api/v1/admin/files/images").file(imageFile())
+                        .header("Authorization", token(Role.STUDENT)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void PNG가_아닌_파일은_거부한다() throws Exception {
+        mockMvc.perform(multipart("/api/v1/admin/files/images")
+                        .file(new MockMultipartFile("file", "fake.png", "image/png", "not png".getBytes()))
+                        .header("Authorization", token(Role.ADMIN)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_FILE"));
+
+    }
+
+    @Test
+    void 크기가_5MiB를_초과하면_거부한다() throws Exception {
+        byte[] png = new byte[5 * 1024 * 1024 + 1];
+        byte[] signature = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
+        System.arraycopy(signature, 0, png, 0, signature.length);
+        mockMvc.perform(multipart("/api/v1/admin/files/images")
+                        .file(new MockMultipartFile("file", "large.png", "image/png", png))
+                        .header("Authorization", token(Role.ADMIN)))
+                .andExpect(status().isPayloadTooLarge());
+    }
+
+    private MockMultipartFile imageFile() throws Exception {
+        return new MockMultipartFile("file", "original.png", "image/png", png());
+    }
+
+    private byte[] png() throws Exception {
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", output);
+        return output.toByteArray();
+    }
+
+    private String token(Role role) {
+        return "Bearer " + jwtProvider.createAccessToken(2L, role, role.name().toLowerCase() + "-session");
+    }
+}
