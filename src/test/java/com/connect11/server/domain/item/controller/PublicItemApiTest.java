@@ -1,5 +1,6 @@
 package com.connect11.server.domain.item.controller;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,23 +34,21 @@ class PublicItemApiTest {
     @BeforeEach
     void seedItems() {
         jdbcTemplate.update("delete from items");
-        insertItem("ST-001", "Blue Vest", "Clothing", "ACTIVE");
-        insertItem("ST-002", "Science Kit", "Study", "ACTIVE");
-        insertItem("ST-003", "Blue Notebook", "Study", "ACTIVE");
-        insertItem("ST-004", "Hidden Chair", "Hidden", "STOPPED");
+        insertItem("ST-001", "Blue Vest", "기타", "ACTIVE");
+        insertItem("ST-002", "Science Kit", "실습장비", "ACTIVE");
+        insertItem("ST-003", "Blue Notebook", "실습장비", "ACTIVE");
+        insertItem("ST-004", "Hidden Chair", "주변기기", "STOPPED");
         publicItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "ST-001");
         hiddenItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "ST-004");
     }
 
     @Test
-    void 카테고리는_ACTIVE_물품에_있는_값만_중복없이_정렬해_비회원에게_공개한다() throws Exception {
+    void 카테고리는_물품_유무와_관계없이_미리_정한_목록을_순서대로_공개한다() throws Exception {
         mockMvc.perform(get("/api/v1/categories"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.api.name").value("공개 물품 카테고리 조회"))
                 .andExpect(jsonPath("$.data").isArray())
-                .andExpect(jsonPath("$.data.length()").value(2))
-                .andExpect(jsonPath("$.data[0]").value("Clothing"))
-                .andExpect(jsonPath("$.data[1]").value("Study"));
+                .andExpect(jsonPath("$.data", contains("전자기기", "주변기기", "촬영·음향", "실습장비", "기타")));
     }
 
     @Test
@@ -60,7 +59,7 @@ class PublicItemApiTest {
                 .andExpect(jsonPath("$.data.itemId").value(publicItemId.intValue()))
                 .andExpect(jsonPath("$.data.assetCode").value("ST-001"))
                 .andExpect(jsonPath("$.data.name").value("Blue Vest"))
-                .andExpect(jsonPath("$.data.category").value("Clothing"))
+                .andExpect(jsonPath("$.data.category").value("기타"))
                 .andExpect(jsonPath("$.data.operationStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.isRentable").value(true));
     }
@@ -100,7 +99,7 @@ class PublicItemApiTest {
     @Test
     void 물품_목록은_분류와_상태를_필터하고_cursor로_다음_페이지를_이어간다() throws Exception {
         MvcResult firstPage = mockMvc.perform(get("/api/v1/items")
-                        .param("category", "Study")
+                        .param("category", "실습장비")
                         .param("operationStatus", "ACTIVE")
                         .param("pageSize", "1"))
                 .andExpect(status().isOk())
@@ -111,7 +110,7 @@ class PublicItemApiTest {
 
         String cursor = OBJECT_MAPPER.readTree(firstPage.getResponse().getContentAsString())
                 .path("data").path("nextCursor").asText();
-        mockMvc.perform(get("/api/v1/items").param("category", "Study").param("pageSize", "1").param("cursor", cursor))
+        mockMvc.perform(get("/api/v1/items").param("category", "실습장비").param("pageSize", "1").param("cursor", cursor))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].name").value("Blue Notebook"))
@@ -123,8 +122,15 @@ class PublicItemApiTest {
     }
 
     @Test
-    void 카테고리에_ACTIVE_물품이_없으면_400_INVALID_FILTER를_반환한다() throws Exception {
-        mockMvc.perform(get("/api/v1/items").param("category", "Hidden"))
+    void 등록된_카테고리에_공개_물품이_없으면_빈_목록을_반환한다() throws Exception {
+        mockMvc.perform(get("/api/v1/items").param("category", "주변기기"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(0));
+    }
+
+    @Test
+    void 목록에_없는_카테고리로_조회하면_400_INVALID_FILTER를_반환한다() throws Exception {
+        mockMvc.perform(get("/api/v1/items").param("category", "미등록 분류"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_FILTER"));
     }

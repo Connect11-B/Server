@@ -32,6 +32,7 @@ public class ItemService {
     private static final Set<ItemOperationStatus> PUBLIC_STATUSES =
             Set.of(ItemOperationStatus.ACTIVE);
     private final ItemRepository itemRepository;
+    private final CategoryService categoryService;
 
     /** • 기술 처리: pageSize보다 한 건 더 조회해 다음 페이지 존재 여부를 판별합니다. */
     public ItemListResponse findPublicItems(String query, String category, String status, Integer pageSize,
@@ -44,7 +45,7 @@ public class ItemService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);
         }
         ItemOperationStatus operationStatus = parseStatus(status);
-        if (category != null && !itemRepository.existsByCategoryAndOperationStatusIn(category, PUBLIC_STATUSES)) {
+        if (category != null && !categoryService.isRegistered(category)) {
             throw new BusinessException(ItemErrorCode.INVALID_FILTER);
         }
         Long cursorId = decodeCursor(cursor);
@@ -60,8 +61,7 @@ public class ItemService {
 
     @Transactional
     public ItemCreatedResponse create(ItemCreateRequest request) {
-        // shortcut: category registration is inferred from existing items because there is no category table; add one for standalone category management.
-        if (!itemRepository.existsByCategory(request.category())) {
+        if (!categoryService.isRegistered(request.category())) {
             throw new BusinessException(ItemErrorCode.INVALID_CATEGORY);
         }
         if (itemRepository.existsByAssetCode(request.assetCode())) {

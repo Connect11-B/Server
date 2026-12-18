@@ -106,6 +106,20 @@ class AdminItemApiTest {
     }
 
     @Test
+    void 물품이_하나도_없어도_등록된_카테고리면_첫_물품을_등록할_수_있다() throws Exception {
+        jdbcTemplate.update("delete from items");
+
+        mockMvc.perform(post("/api/v1/admin/items")
+                        .header("Authorization", adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"assetCode":"FIRST-001","name":"카메라","category":"촬영·음향","storageLocation":"본관"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.category").value("촬영·음향"));
+    }
+
+    @Test
     void 관리번호가_중복되면_409를_반환한다() throws Exception {
         mockMvc.perform(post("/api/v1/admin/items")
                         .header("Authorization", adminToken())
