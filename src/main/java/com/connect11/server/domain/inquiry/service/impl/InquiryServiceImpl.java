@@ -21,6 +21,7 @@ import com.connect11.server.domain.item.entity.Item;
 import com.connect11.server.domain.item.entity.ItemOperationStatus;
 import com.connect11.server.domain.item.exception.ItemErrorCode;
 import com.connect11.server.domain.item.repository.ItemRepository;
+import com.connect11.server.domain.item.service.CategoryService;
 import com.connect11.server.domain.user.entity.Role;
 import com.connect11.server.domain.user.entity.User;
 import com.connect11.server.domain.user.repository.UserRepository;
@@ -49,6 +50,7 @@ public class InquiryServiceImpl implements InquiryService {
     private final InquiryRepository inquiryRepository;
     private final InquiryMessageRepository messageRepository;
     private final ItemRepository itemRepository;
+    private final CategoryService categoryService;
     private final UserRepository userRepository;
     private final Clock clock;
 
@@ -173,7 +175,7 @@ public class InquiryServiceImpl implements InquiryService {
             return null;
         }
         String trimmed = category.trim();
-        if (!itemRepository.existsByCategory(trimmed)) {
+        if (!categoryService.isRegistered(trimmed)) {
             throw new CustomException(InquiryErrorCode.INQUIRY_CATEGORY_INVALID);
         }
         return trimmed;

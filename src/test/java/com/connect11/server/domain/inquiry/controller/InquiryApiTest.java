@@ -286,6 +286,11 @@ class InquiryApiTest {
                         .header("Authorization", admin()))
                 .andExpect(jsonPath("$.data.items", hasSize(1)))
                 .andExpect(jsonPath("$.data.items[0].inquiryId").value(closed));
+
+        mockMvc.perform(get("/api/v1/admin/inquiries").param("itemCategory", "기타")
+                        .header("Authorization", admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items", hasSize(0)));
     }
 
     @Test
