@@ -20,6 +20,8 @@ public enum ApiSpec implements CustomResponseKind {
     ITEM_DETAIL("GET", "/api/v1/items/{itemId}", "물품 상세 조회", HttpStatus.OK),
     ITEM_CREATE("POST", "/api/v1/admin/items", "물품 등록", HttpStatus.CREATED),
     ITEM_UPDATE("PATCH", "/api/v1/admin/items/{itemId}", "물품 정보 수정", HttpStatus.OK),
+    ITEM_IMAGE_UPLOAD("POST", "/api/v1/admin/files/images", "물품 이미지 업로드", HttpStatus.CREATED),
+    ITEM_IMAGE_READ("GET", "/api/v1/files/images/{fileId}", "물품 이미지 조회", HttpStatus.OK),
     INQUIRY_CREATE("POST", "/api/v1/inquiries", "문의 대화방 생성", HttpStatus.CREATED),
     MY_INQUIRY_LIST("GET", "/api/v1/inquiries/me", "내 문의 목록 조회", HttpStatus.OK),
     INQUIRY_DETAIL("GET", "/api/v1/inquiries/{inquiryId}", "문의 대화방 상세 조회", HttpStatus.OK),
@@ -46,9 +48,14 @@ public enum ApiSpec implements CustomResponseKind {
         }
         if ("GET".equalsIgnoreCase(method) && uri.matches("/api/v1/items/[^/]+")) return ITEM_DETAIL;
         if ("PATCH".equalsIgnoreCase(method) && uri.matches("/api/v1/admin/items/[^/]+")) return ITEM_UPDATE;
+        if ("GET".equalsIgnoreCase(method) && uri.matches("/api/v1/files/images/[^/]+")) return ITEM_IMAGE_READ;
         if ("GET".equalsIgnoreCase(method) && uri.matches("/api/v1/inquiries/[^/]+")) return INQUIRY_DETAIL;
-        if ("POST".equalsIgnoreCase(method) && uri.matches("/api/v1/inquiries/[^/]+/messages")) return INQUIRY_MESSAGE_CREATE;
-        if ("PATCH".equalsIgnoreCase(method) && uri.matches("/api/v1/inquiries/[^/]+/status")) return INQUIRY_STATUS_UPDATE;
+        if ("POST".equalsIgnoreCase(method) && uri.matches("/api/v1/inquiries/[^/]+/messages")) {
+            return INQUIRY_MESSAGE_CREATE;
+        }
+        if ("PATCH".equalsIgnoreCase(method) && uri.matches("/api/v1/inquiries/[^/]+/status")) {
+            return INQUIRY_STATUS_UPDATE;
+        }
         return UNKNOWN;
     }
 }
