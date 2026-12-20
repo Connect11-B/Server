@@ -33,7 +33,7 @@ public class User extends BaseTimeEntity {
     @Column(nullable = false, length = 50)
     private String name;
 
-    @Column(name = "student_number", nullable = false, unique = true, length = 20)
+    @Column(name = "student_number", unique = true, length = 20)
     private String studentNumber;
 
     @Enumerated(EnumType.STRING)
@@ -53,8 +53,8 @@ public class User extends BaseTimeEntity {
         this.status = UserStatus.ACTIVE;
     }
 
-    public static User createStudent(String email, String passwordHash, String name, String studentNumber) {
-        return new User(email, passwordHash, name, studentNumber, Role.STUDENT);
+    public static User createStudent(String email, String passwordHash, String name) {
+        return new User(email, passwordHash, name, null, Role.STUDENT);
     }
 
     public static User createAdmin(String email, String passwordHash, String name, String studentNumber) {

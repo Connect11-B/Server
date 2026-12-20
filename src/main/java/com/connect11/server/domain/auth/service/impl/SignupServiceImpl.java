@@ -60,9 +60,6 @@ public class SignupServiceImpl implements SignupService {
         if (userRepository.existsByEmail(email)) {
             throw new CustomException(AuthErrorCode.EMAIL_ALREADY_REGISTERED);
         }
-        if (userRepository.existsByStudentNumber(request.studentNumber())) {
-            throw new CustomException(AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
-        }
 
         if (!tokenStore.markUsed(VerificationPurpose.SIGNUP, token)) {
             throw new CustomException(AuthErrorCode.SIGNUP_TOKEN_ALREADY_USED);
@@ -70,14 +67,14 @@ public class SignupServiceImpl implements SignupService {
 
         try {
             User user = userRepository.saveAndFlush(
-                    User.createStudent(email, passwordEncoder.encode(request.password()), displayName,
-                            request.studentNumber()));
+                    User.createStudent(email, passwordEncoder.encode(request.password()), displayName));
             log.info("회원가입 완료: userId={}", user.getId());
             return SignupResponse.from(user);
         } catch (DataIntegrityViolationException e) {
-            throw new CustomException(userRepository.existsByEmail(email)
-                    ? AuthErrorCode.EMAIL_ALREADY_REGISTERED
-                    : AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
+            if (userRepository.existsByEmail(email)) {
+                throw new CustomException(AuthErrorCode.EMAIL_ALREADY_REGISTERED);
+            }
+            throw e;
         }
     }
 }
