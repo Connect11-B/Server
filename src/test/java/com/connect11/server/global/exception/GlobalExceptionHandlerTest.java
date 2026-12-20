@@ -93,7 +93,7 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("WWW-Authenticate", "Bearer"))
                 .andExpect(header().string("X-Request-ID", Matchers.matchesPattern(UUID_PATTERN)))
-                .andExpect(jsonPath("$.api.featureCode").value("UNKNOWN"))
+                .andExpect(jsonPath("$.api.featureCode").value("RENTAL_LIST"))
                 .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
     }
 
@@ -107,7 +107,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void 없는_경로는_404_NOT_FOUND() throws Exception {
-        mockMvc.perform(get("/api/v1/rentals/me").header("Authorization", studentToken()))
+        mockMvc.perform(get("/api/v1/unmapped-test-path").header("Authorization", studentToken()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.error.message").value("요청한 정보를 찾을 수 없습니다."));
