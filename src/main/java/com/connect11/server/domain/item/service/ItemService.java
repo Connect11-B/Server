@@ -37,6 +37,7 @@ public class ItemService {
     private static final Set<ItemOperationStatus> PUBLIC_STATUSES =
             Set.of(ItemOperationStatus.ACTIVE);
     private final ItemRepository itemRepository;
+    private final CategoryService categoryService;
     private final RentalRepository rentalRepository;
     private final Clock clock;
 
@@ -51,7 +52,7 @@ public class ItemService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);
         }
         ItemOperationStatus operationStatus = parseStatus(status);
-        if (category != null && !itemRepository.existsByCategoryAndOperationStatusIn(category, PUBLIC_STATUSES)) {
+        if (category != null && !categoryService.isRegistered(category)) {
             throw new BusinessException(ItemErrorCode.INVALID_FILTER);
         }
         Long cursorId = decodeCursor(cursor);
@@ -67,8 +68,7 @@ public class ItemService {
 
     @Transactional
     public ItemCreatedResponse create(ItemCreateRequest request) {
-        // shortcut: category registration is inferred from existing items because there is no category table; add one for standalone category management.
-        if (!itemRepository.existsByCategory(request.category())) {
+        if (!categoryService.isRegistered(request.category())) {
             throw new BusinessException(ItemErrorCode.INVALID_CATEGORY);
         }
         if (itemRepository.existsByAssetCode(request.assetCode())) {
