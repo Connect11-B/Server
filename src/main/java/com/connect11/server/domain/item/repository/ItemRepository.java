@@ -23,7 +23,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
                    or lower(i.assetCode) like lower(concat('%', :query, '%')))
             order by i.id
             """)
-    List<Item> findPublicItems(
+    List<Item> findItems(
             @Param("publicStatuses") Set<ItemOperationStatus> publicStatuses,
             @Param("cursor") Long cursor,
             @Param("category") String category,
