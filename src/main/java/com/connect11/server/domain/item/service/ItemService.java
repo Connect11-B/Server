@@ -11,9 +11,13 @@ import com.connect11.server.domain.item.entity.Item;
 import com.connect11.server.domain.item.entity.ItemOperationStatus;
 import com.connect11.server.domain.item.exception.ItemErrorCode;
 import com.connect11.server.domain.item.repository.ItemRepository;
+import com.connect11.server.domain.rental.entity.RentalStatus;
+import com.connect11.server.domain.rental.repository.RentalRepository;
 import com.connect11.server.global.exception.BusinessException;
 import com.connect11.server.global.exception.ErrorCode;
 import java.nio.ByteBuffer;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
@@ -34,6 +38,7 @@ public class ItemService {
             Set.of(ItemOperationStatus.ACTIVE);
     private final ItemRepository itemRepository;
     private final CategoryService categoryService;
+    private final RentalRepository rentalRepository;
 
     /** • 기술 처리: pageSize보다 한 건 더 조회해 다음 페이지 존재 여부를 판별합니다. */
     public ItemListResponse findPublicItems(String query, String category, String status, Integer pageSize,
@@ -100,7 +105,11 @@ public class ItemService {
         Item item = itemRepository.findById(itemId)
                 .filter(candidate -> candidate.getOperationStatus() == ItemOperationStatus.ACTIVE)
                 .orElseThrow(() -> new BusinessException(ItemErrorCode.ITEM_NOT_FOUND));
-        return ItemDetailResponse.from(item);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        boolean isRentable = item.getOperationStatus() == ItemOperationStatus.ACTIVE
+                && !rentalRepository.existsBlockingRentalOnDate(itemId, today,
+                        Set.of(RentalStatus.PENDING, RentalStatus.APPROVED), RentalStatus.RENTED);
+        return ItemDetailResponse.from(item, isRentable);
     }
 
     private static ItemOperationStatus parseStatus(String status) {
