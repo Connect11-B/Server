@@ -73,7 +73,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 
                         .requestMatchers(HttpMethod.POST, "/api/v1/rentals", "/api/v1/rentals/*/cancel",
-                                "/api/v1/inquiries", "/api/v1/files/signatures").hasRole("STUDENT")
+                                "/api/v1/inquiries").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.GET, "/api/v1/rentals/me", "/api/v1/rentals/me/*",
                                 "/api/v1/inquiries/me").hasRole("STUDENT")
 

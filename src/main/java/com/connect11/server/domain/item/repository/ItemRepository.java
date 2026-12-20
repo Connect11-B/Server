@@ -20,10 +20,6 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     boolean existsByAssetCode(String assetCode);
 
-    boolean existsByCategory(String category);
-
-    boolean existsByCategoryAndOperationStatusIn(String category, Set<ItemOperationStatus> statuses);
-
     @Query("""
             select i from Item i
             where i.operationStatus in :publicStatuses
@@ -34,7 +30,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
                    or lower(i.assetCode) like lower(concat('%', :query, '%')))
             order by i.id
             """)
-    List<Item> findPublicItems(
+    List<Item> findItems(
             @Param("publicStatuses") Set<ItemOperationStatus> publicStatuses,
             @Param("cursor") Long cursor,
             @Param("category") String category,

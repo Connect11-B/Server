@@ -1,6 +1,10 @@
 spring:
   application:
     name: village-server
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   jackson:
     time-zone: Asia/Seoul
   jpa:
@@ -19,6 +23,13 @@ management:
         include: health
 
 app:
+  item:
+    categories:
+      - 전자기기
+      - 주변기기
+      - 촬영·음향
+      - 실습장비
+      - 기타
   jwt:
     secret: ${JWT_SECRET}
     access-token-ttl-seconds: 1800
@@ -35,3 +46,5 @@ app:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
     name: ${ADMIN_NAME:관리자}
+  files:
+    storage-dir: ${FILE_STORAGE_DIR:/var/lib/village/files}
