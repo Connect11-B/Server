@@ -20,6 +20,7 @@ public enum ApiSpec implements CustomResponseKind {
     ITEM_DETAIL("GET", "/api/v1/items/{itemId}", "물품 상세 조회", HttpStatus.OK),
     ITEM_CREATE("POST", "/api/v1/admin/items", "물품 등록", HttpStatus.CREATED),
     ITEM_UPDATE("PATCH", "/api/v1/admin/items/{itemId}", "물품 정보 수정", HttpStatus.OK),
+    ADMIN_ITEM_LIST("GET", "/api/v1/admin/items", "관리자 물품 목록 조회", HttpStatus.OK),
     ITEM_IMAGE_UPLOAD("POST", "/api/v1/admin/files/images", "물품 이미지 업로드", HttpStatus.CREATED),
     ITEM_IMAGE_READ("GET", "/api/v1/files/images/{fileId}", "물품 이미지 조회", HttpStatus.OK),
     INQUIRY_CREATE("POST", "/api/v1/inquiries", "문의 대화방 생성", HttpStatus.CREATED),
