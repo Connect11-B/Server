@@ -30,6 +30,17 @@ public enum ApiSpec implements CustomResponseKind {
     ADMIN_INQUIRY_LIST("GET", "/api/v1/admin/inquiries", "관리자 문의 대화방 목록 조회", HttpStatus.OK),
     INQUIRY_MESSAGE_CREATE("POST", "/api/v1/inquiries/{inquiryId}/messages", "문의 메시지 등록", HttpStatus.CREATED),
     INQUIRY_STATUS_UPDATE("PATCH", "/api/v1/inquiries/{inquiryId}/status", "문의 대화방 상태 변경", HttpStatus.OK),
+    RENTAL_CREATE("POST", "/api/v1/rentals", "대여 신청", HttpStatus.CREATED),
+    RENTAL_LIST("GET", "/api/v1/rentals/me", "내 대여 목록 조회", HttpStatus.OK),
+    RENTAL_DETAIL("GET", "/api/v1/rentals/me/{rentalId}", "내 대여 상세 조회", HttpStatus.OK),
+    RENTAL_CANCEL("POST", "/api/v1/rentals/{rentalId}/cancel", "대여 신청 취소", HttpStatus.OK),
+    RENTAL_SIGNATURE("GET", "/api/v1/rentals/{rentalId}/signature", "대여 신청 서명 조회", HttpStatus.OK),
+    ADMIN_RENTAL_LIST("GET", "/api/v1/admin/rentals", "관리자 대여 목록 조회", HttpStatus.OK),
+    ADMIN_RENTAL_DETAIL("GET", "/api/v1/admin/rentals/{rentalId}", "관리자 대여 상세 조회", HttpStatus.OK),
+    RENTAL_APPROVE("POST", "/api/v1/admin/rentals/{rentalId}/approve", "대여 승인", HttpStatus.OK),
+    RENTAL_REJECT("POST", "/api/v1/admin/rentals/{rentalId}/reject", "대여 반려", HttpStatus.OK),
+    RENTAL_CHECKOUT("POST", "/api/v1/admin/rentals/{rentalId}/checkout", "물품 지급", HttpStatus.OK),
+    RENTAL_RETURN("POST", "/api/v1/admin/rentals/{rentalId}/return", "물품 반납", HttpStatus.OK),
     UNKNOWN(null, null, "알 수 없는 API", HttpStatus.OK);
 
     private final String method;
@@ -45,6 +56,10 @@ public enum ApiSpec implements CustomResponseKind {
     public static CustomResponseKind find(String method, String uri) {
         for (ApiSpec spec : values()) {
             if (spec != UNKNOWN && spec.method.equalsIgnoreCase(method) && spec.path.equals(uri)) {
+                return spec;
+            }
+            if (spec != UNKNOWN && spec.method.equalsIgnoreCase(method) && spec.path.contains("{rentalId}")
+                    && uri.matches(spec.path.replace("{rentalId}", "[^/]+"))) {
                 return spec;
             }
         }
