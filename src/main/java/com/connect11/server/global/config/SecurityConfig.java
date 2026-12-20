@@ -66,7 +66,8 @@ public class SecurityConfig {
                                 "/api/v1/items",
                                 "/api/v1/items/*",
                                 "/api/v1/operating/hours",
-                                "/api/v1/operating/exceptions").permitAll()
+                                "/api/v1/operating/exceptions",
+                                "/api/v1/files/images/*").permitAll()
 
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 
