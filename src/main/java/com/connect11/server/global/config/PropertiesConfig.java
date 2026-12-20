@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 @Configuration
-@EnableConfigurationProperties(AppProperties.class)
+@EnableConfigurationProperties({AppProperties.class, ItemCategoryProperties.class})
 public class PropertiesConfig {
 
     private static final Set<String> DEV_PROFILES = Set.of("local", "test");
