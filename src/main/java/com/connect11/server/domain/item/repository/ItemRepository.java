@@ -13,10 +13,6 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     boolean existsByAssetCode(String assetCode);
 
-    boolean existsByCategory(String category);
-
-    boolean existsByCategoryAndOperationStatusIn(String category, Set<ItemOperationStatus> statuses);
-
     @Query("""
             select i from Item i
             where i.operationStatus in :publicStatuses

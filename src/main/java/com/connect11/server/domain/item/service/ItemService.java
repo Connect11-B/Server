@@ -33,21 +33,22 @@ public class ItemService {
     private static final Set<ItemOperationStatus> PUBLIC_STATUSES =
             Set.of(ItemOperationStatus.ACTIVE);
     private final ItemRepository itemRepository;
+    private final CategoryService categoryService;
 
     /** • 기술 처리: pageSize보다 한 건 더 조회해 다음 페이지 존재 여부를 판별합니다. */
     public ItemListResponse findPublicItems(String query, String category, String status, Integer pageSize,
                                             String cursor) {
-        return findItems(query, category, status, pageSize, cursor, PUBLIC_STATUSES, true);
+        return findItems(query, category, status, pageSize, cursor, PUBLIC_STATUSES);
     }
 
     public ItemListResponse findAdminItems(String query, String category, String status, Integer pageSize,
                                            String cursor) {
         return findItems(query, category, status, pageSize, cursor,
-                EnumSet.allOf(ItemOperationStatus.class), false);
+                EnumSet.allOf(ItemOperationStatus.class));
     }
 
     private ItemListResponse findItems(String query, String category, String status, Integer pageSize, String cursor,
-                                       Set<ItemOperationStatus> statuses, boolean publicCategoriesOnly) {
+                                       Set<ItemOperationStatus> statuses) {
         String normalizedQuery = query == null ? null : query.trim();
         if (normalizedQuery != null && normalizedQuery.codePointCount(0, normalizedQuery.length()) > 100) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);
@@ -56,10 +57,7 @@ public class ItemService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);
         }
         ItemOperationStatus operationStatus = parseStatus(status);
-        boolean categoryExists = category == null || (publicCategoriesOnly
-                ? itemRepository.existsByCategoryAndOperationStatusIn(category, statuses)
-                : itemRepository.existsByCategory(category));
-        if (!categoryExists) {
+        if (category != null && !categoryService.isRegistered(category)) {
             throw new BusinessException(ItemErrorCode.INVALID_FILTER);
         }
         Long cursorId = decodeCursor(cursor);
@@ -75,8 +73,7 @@ public class ItemService {
 
     @Transactional
     public ItemCreatedResponse create(ItemCreateRequest request) {
-        // shortcut: category registration is inferred from existing items because there is no category table; add one for standalone category management.
-        if (!itemRepository.existsByCategory(request.category())) {
+        if (!categoryService.isRegistered(request.category())) {
             throw new BusinessException(ItemErrorCode.INVALID_CATEGORY);
         }
         if (itemRepository.existsByAssetCode(request.assetCode())) {

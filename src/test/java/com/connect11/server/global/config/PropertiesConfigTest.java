@@ -11,7 +11,8 @@ import org.springframework.mock.env.MockEnvironment;
 class PropertiesConfigTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(PropertiesConfig.class);
+            .withUserConfiguration(PropertiesConfig.class)
+            .withPropertyValues("app.item.categories[0]=전자기기");
 
     @Test
     void prod_프로필에서_log_모드면_기동_실패() {

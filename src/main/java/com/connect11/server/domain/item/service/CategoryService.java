@@ -5,4 +5,6 @@ import java.util.List;
 public interface CategoryService {
 
     List<String> getCategories();
+
+    boolean isRegistered(String category);
 }

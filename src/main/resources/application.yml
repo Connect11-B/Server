@@ -19,6 +19,13 @@ management:
         include: health
 
 app:
+  item:
+    categories:
+      - 전자기기
+      - 주변기기
+      - 촬영·음향
+      - 실습장비
+      - 기타
   jwt:
     secret: ${JWT_SECRET}
     access-token-ttl-seconds: 1800
