@@ -14,10 +14,9 @@ public record ItemDetailResponse(
         ItemOperationStatus operationStatus,
         boolean isRentable
 ) {
-    public static ItemDetailResponse from(Item item) {
-        // shortcut: rentability uses operation status because rental records are not modeled yet; include them when that domain is added.
+    public static ItemDetailResponse from(Item item, boolean isRentable) {
         return new ItemDetailResponse(item.getId(), item.getAssetCode(), item.getName(), item.getCategory(),
                 item.getDescription(), item.getImageUrl(), item.getStorageLocation(), item.getOperationStatus(),
-                item.getOperationStatus() == ItemOperationStatus.ACTIVE);
+                isRentable);
     }
 }

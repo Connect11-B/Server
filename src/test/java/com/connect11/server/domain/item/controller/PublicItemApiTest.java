@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +36,7 @@ class PublicItemApiTest {
 
     @BeforeEach
     void seedItems() {
+        jdbcTemplate.update("delete from rentals");
         jdbcTemplate.update("delete from items");
         insertItem("ST-001", "Blue Vest", "기타", "ACTIVE");
         insertItem("ST-002", "Science Kit", "실습장비", "ACTIVE");
@@ -62,6 +66,55 @@ class PublicItemApiTest {
                 .andExpect(jsonPath("$.data.category").value("기타"))
                 .andExpect(jsonPath("$.data.operationStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.isRentable").value(true));
+    }
+
+    @Test
+    void 예약기간은_수령일과_반납일을_포함해_대여불가로_판정한다() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        insertRental(publicItemId, today, today.plusDays(2), "PENDING");
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", publicItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isRentable").value(false));
+
+        jdbcTemplate.update("delete from rentals");
+        insertRental(publicItemId, today.minusDays(2), today, "APPROVED");
+        mockMvc.perform(get("/api/v1/items/{itemId}", publicItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isRentable").value(false));
+    }
+
+    @Test
+    void 예약기간과_오늘이_겹치지_않거나_종료된_대여상태이면_대여가능하다() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        insertRental(publicItemId, today.minusDays(2), today.minusDays(1), "APPROVED");
+        mockMvc.perform(get("/api/v1/items/{itemId}", publicItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isRentable").value(true));
+
+        jdbcTemplate.update("delete from rentals");
+        insertRental(publicItemId, today.plusDays(1), today.plusDays(2), "PENDING");
+        mockMvc.perform(get("/api/v1/items/{itemId}", publicItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isRentable").value(true));
+
+        for (String terminalStatus : List.of("RETURNED", "REJECTED", "CANCELLED")) {
+            jdbcTemplate.update("delete from rentals");
+            insertRental(publicItemId, today, today, terminalStatus);
+            mockMvc.perform(get("/api/v1/items/{itemId}", publicItemId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.isRentable").value(true));
+        }
+    }
+
+    @Test
+    void 대여중인_물품은_예정_반납일이_지나도_반납처리_전까지_대여불가하다() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        insertRental(publicItemId, today.minusDays(5), today.minusDays(1), "RENTED");
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", publicItemId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isRentable").value(false));
     }
 
     @Test
@@ -162,5 +215,10 @@ class PublicItemApiTest {
     private void insertItem(String assetCode, String name, String category, String status) {
         jdbcTemplate.update("insert into items (asset_code, name, category, operation_status) values (?, ?, ?, ?)",
                 assetCode, name, category, status);
+    }
+
+    private void insertRental(long itemId, LocalDate pickupDate, LocalDate returnDate, String status) {
+        jdbcTemplate.update("insert into rentals (item_id, desired_pickup_date, expected_return_date, status) "
+                        + "values (?, ?, ?, ?)", itemId, pickupDate, returnDate, status);
     }
 }
