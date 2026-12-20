@@ -71,4 +71,9 @@ public class Item {
         if (imageUrl != null) this.imageUrl = imageUrl;
         this.updatedAt = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
     }
+
+    public void changeOperationStatus(ItemOperationStatus operationStatus) {
+        this.operationStatus = operationStatus;
+        this.updatedAt = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+    }
 }

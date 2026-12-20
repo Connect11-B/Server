@@ -4,17 +4,24 @@ import com.connect11.server.domain.item.dto.ItemCreateRequest;
 import com.connect11.server.domain.item.dto.ItemCreatedResponse;
 import com.connect11.server.domain.item.dto.ItemDetailResponse;
 import com.connect11.server.domain.item.dto.ItemListResponse;
+import com.connect11.server.domain.item.dto.ItemOperationStatusUpdateRequest;
+import com.connect11.server.domain.item.dto.ItemStatusUpdatedResponse;
 import com.connect11.server.domain.item.dto.ItemSummary;
 import com.connect11.server.domain.item.dto.ItemUpdateRequest;
 import com.connect11.server.domain.item.dto.ItemUpdatedResponse;
 import com.connect11.server.domain.item.entity.Item;
 import com.connect11.server.domain.item.entity.ItemOperationStatus;
+import com.connect11.server.domain.item.entity.ItemOperationStatusHistory;
 import com.connect11.server.domain.item.exception.ItemErrorCode;
 import com.connect11.server.domain.item.repository.ItemRepository;
+import com.connect11.server.domain.item.repository.ItemOperationStatusHistoryRepository;
 import com.connect11.server.domain.rental.entity.RentalStatus;
 import com.connect11.server.domain.rental.repository.RentalRepository;
+import com.connect11.server.domain.user.entity.User;
+import com.connect11.server.domain.user.repository.UserRepository;
 import com.connect11.server.global.exception.BusinessException;
 import com.connect11.server.global.exception.ErrorCode;
+import com.connect11.server.global.security.AuthUser;
 import java.nio.ByteBuffer;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -38,7 +45,9 @@ public class ItemService {
             Set.of(ItemOperationStatus.ACTIVE);
     private final ItemRepository itemRepository;
     private final CategoryService categoryService;
+    private final ItemOperationStatusHistoryRepository statusHistoryRepository;
     private final RentalRepository rentalRepository;
+    private final UserRepository userRepository;
 
     /** • 기술 처리: pageSize보다 한 건 더 조회해 다음 페이지 존재 여부를 판별합니다. */
     public ItemListResponse findPublicItems(String query, String category, String status, Integer pageSize,
@@ -99,6 +108,23 @@ public class ItemService {
                 .orElseThrow(() -> new BusinessException(ItemErrorCode.ITEM_NOT_FOUND));
         item.update(request.name(), request.description(), request.storageLocation(), request.imageUrl());
         return ItemUpdatedResponse.from(item);
+    }
+
+    @Transactional
+    public ItemStatusUpdatedResponse changeStatus(long itemId, ItemOperationStatusUpdateRequest request,
+                                                  AuthUser authUser) {
+        Item item = itemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> new BusinessException(ItemErrorCode.ITEM_NOT_FOUND));
+        ItemOperationStatus previousStatus = item.getOperationStatus();
+        if (!previousStatus.canTransitionTo(request.operationStatus())) {
+            throw new BusinessException(ItemErrorCode.INVALID_STATUS_TRANSITION);
+        }
+
+        item.changeOperationStatus(request.operationStatus());
+        User changedBy = userRepository.getReferenceById(authUser.userId());
+        statusHistoryRepository.saveAndFlush(ItemOperationStatusHistory.create(item, changedBy, previousStatus,
+                request.operationStatus(), request.reason()));
+        return ItemStatusUpdatedResponse.from(item, previousStatus, request.reason());
     }
 
     public ItemDetailResponse findPublicItem(long itemId) {
