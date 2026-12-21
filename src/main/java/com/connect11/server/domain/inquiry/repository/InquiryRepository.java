@@ -40,8 +40,8 @@ public interface InquiryRepository extends JpaRepository<Inquiry, UUID> {
             join fetch i.item
             where (:status is null or i.status = :status)
               and (:category is null or i.item.category = :category)
-              and (:from is null or i.createdAt >= :from)
-              and (:to is null or i.createdAt < :to)
+              and (cast(:from as LocalDateTime) is null or i.createdAt >= :from)
+              and (cast(:to as LocalDateTime) is null or i.createdAt < :to)
             order by case when i.status = com.connect11.server.domain.inquiry.entity.InquiryStatus.OPEN then 0 else 1 end,
                      i.updatedAt desc, i.id
             """,
@@ -49,8 +49,8 @@ public interface InquiryRepository extends JpaRepository<Inquiry, UUID> {
             select count(i) from Inquiry i
             where (:status is null or i.status = :status)
               and (:category is null or i.item.category = :category)
-              and (:from is null or i.createdAt >= :from)
-              and (:to is null or i.createdAt < :to)
+              and (cast(:from as LocalDateTime) is null or i.createdAt >= :from)
+              and (cast(:to as LocalDateTime) is null or i.createdAt < :to)
             """)
     Page<Inquiry> search(@Param("status") InquiryStatus status,
                          @Param("category") String category,

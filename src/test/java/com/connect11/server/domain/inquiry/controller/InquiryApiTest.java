@@ -10,9 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.connect11.server.domain.auth.repository.RefreshSessionStore;
+import com.connect11.server.domain.inquiry.entity.Inquiry;
+import com.connect11.server.domain.item.entity.Item;
 import com.connect11.server.domain.user.entity.Role;
+import com.connect11.server.domain.user.entity.User;
 import com.connect11.server.global.security.JwtProvider;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -35,6 +41,9 @@ class InquiryApiTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private JwtProvider jwtProvider;
@@ -291,6 +300,33 @@ class InquiryApiTest {
                         .header("Authorization", admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(0)));
+    }
+
+    @Test
+    @Transactional
+    void 관리자_목록은_시작일이나_종료일만_지정해도_경계일과_전체_건수를_반영한다() throws Exception {
+        LocalDate boundary = LocalDate.of(2026, 12, 10);
+        User author = entityManager.getReference(User.class, studentId);
+        Item item = entityManager.getReference(Item.class, itemId);
+        // JVM 시간대와 무관하게 조회 조건과 같은 Hibernate 시간대 설정으로 자정 데이터를 저장한다.
+        for (int offset = -1; offset <= 1; offset++) {
+            LocalDate date = boundary.plusDays(offset);
+            entityManager.persist(Inquiry.open(author, item, date.toString(), date.atStartOfDay()));
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        // 첫 페이지를 채워 목록 쿼리와 count 쿼리가 모두 실행되도록 한다.
+        mockMvc.perform(get("/api/v1/admin/inquiries").header("Authorization", admin())
+                        .param("from", boundary.toString()).param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].title").value("2026-12-11"))
+                .andExpect(jsonPath("$.data.totalElements").value(2));
+        mockMvc.perform(get("/api/v1/admin/inquiries").header("Authorization", admin())
+                        .param("to", boundary.toString()).param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].title").value("2026-12-10"))
+                .andExpect(jsonPath("$.data.totalElements").value(2));
     }
 
     @Test
