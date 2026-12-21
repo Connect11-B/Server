@@ -11,7 +11,8 @@
 ## 대여 신청과 서명
 
 `POST /api/v1/rentals`에 학생의 Bearer 토큰과 `multipart/form-data`를 전송한다.
-신청자 정보는 로그인한 학생의 계정에서 가져온다. 신청할 때의 이름, 학번, 물품명, 관리번호를 보존한다.
+신청자 정보는 로그인한 학생의 계정에서 가져온다. 신청 당시의 이름, 물품명, 관리번호를 보존한다.
+학번이 없는 학생도 신청할 수 있다. 신청 당시 계정에 학번이 있으면 함께 보존하고, 없으면 `NULL`로 저장한다.
 
 | 필드 | 필수 입력 |
 | --- | --- |
@@ -49,14 +50,16 @@
 
 ## PostgreSQL 적용 순서
 
-운영 서버는 시작 시 스키마를 검증한다. `users`와 `items` 테이블을 준비한 뒤 아래 SQL의 적용 순서를 확인한다.
+운영 서버는 시작 시 스키마를 검증한다. `users`와 `items` 테이블을 준비한 뒤 배포 전에 미적용 SQL을 아래 순서대로 수동 실행한다.
+이미 V8까지 적용했다면 V9만 실행한다.
 
 1. `V2__extend_items.sql`로 물품 정보를 확장한다.
 2. `V3__create_inquiries.sql`로 문의 테이블을 만든다.
 3. `V4__create_stored_files.sql`로 파일 메타데이터 테이블을 만든다.
 4. `V5__create_item_operation_status_histories.sql`로 물품 상태 이력을 만든다.
 5. `V6__create_rentals.sql`로 대여 가능 기간을 관리할 테이블을 만든다.
-6. `V7` 회원가입 스키마 변경이 포함된 배포에서는 해당 migration을 `V8`보다 먼저 적용한다.
+6. `V7__allow_null_student_number.sql`로 학번 없이 회원가입할 수 있도록 한다.
 7. `V8__rental_applications.sql`로 신청자 정보와 서명 파일 참조를 추가한다.
+8. `V9__allow_null_rental_student_number.sql`로 `chk_rental_application`에서 학번 필수 조건만 제거한다.
 
 기존 V6 대여 행은 기간 충돌 판정에 계속 사용한다. 신청자가 없는 과거 행은 신청 목록과 상태 변경 대상에서 제외한다. 기존 행의 소유자와 신청 내용을 복구할 때는 실제 기록을 확인해야 한다. 이관을 완료한 뒤 `chk_rental_application` 제약의 유효성을 검증할 수 있다.
