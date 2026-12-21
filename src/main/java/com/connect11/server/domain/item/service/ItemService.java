@@ -104,7 +104,8 @@ public class ItemService {
 
     @Transactional
     public ItemUpdatedResponse update(long itemId, ItemUpdateRequest request) {
-        Item item = itemRepository.findById(itemId)
+        // 정보 수정이 다른 트랜잭션에서 변경한 운영 상태를 덮어쓰지 않도록 같은 행을 잠근다.
+        Item item = itemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new BusinessException(ItemErrorCode.ITEM_NOT_FOUND));
         item.update(request.name(), request.description(), request.storageLocation(), request.imageUrl());
         return ItemUpdatedResponse.from(item);
