@@ -15,7 +15,10 @@ import java.util.Optional;
 import javax.imageio.ImageIO;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -53,25 +56,50 @@ public class FileService {
             throw new BusinessException(FileErrorCode.INVALID_FILE);
         }
         String originalFilename = originalFilename(upload.getOriginalFilename());
-        String storageFilename = storageService.store(content);
+        long id = storePng(type, originalFilename, content);
+        return new FileUploadResponse(id, "/api/v1/files/images/" + id);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long storeRentalSignature(byte[] validatedPng) {
+        return storePng(FileType.RENTAL_SIGNATURE, "signature.png", validatedPng);
+    }
+
+    private long storePng(FileType type, String originalFilename, byte[] content) {
+        String filename = storageService.store(type, content);
+        // 파일 메타데이터가 저장된 뒤 대여 신청이 실패해도 실제 파일을 함께 정리한다.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    storageService.delete(type, filename);
+                }
+            }
+        });
+        return fileRepository.saveAndFlush(StoredFile.create(type, originalFilename, filename, content.length)).getId();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] readRentalSignature(long fileId) {
+        StoredFile signature = fileRepository.findByIdAndType(fileId, FileType.RENTAL_SIGNATURE)
+                .orElseThrow(() -> new BusinessException(FileErrorCode.FILE_NOT_FOUND));
         try {
-            StoredFile file = fileRepository.saveAndFlush(
-                    StoredFile.create(type, originalFilename, storageFilename, content.length));
-            return new FileUploadResponse(file.getId(), "/api/v1/files/images/" + file.getId());
-        } catch (RuntimeException exception) {
-            storageService.delete(storageFilename);
-            throw exception;
+            return storageService.read(signature.getType(), signature.getStorageFilename());
+        } catch (NoSuchFileException exception) {
+            throw new BusinessException(FileErrorCode.FILE_NOT_FOUND);
+        } catch (IOException exception) {
+            throw new BusinessException(FileErrorCode.FILE_READ_FAILED);
         }
     }
 
     @Transactional(readOnly = true)
     public ImageContent readPublicImage(long fileId) {
-        Optional<StoredFile> file = fileRepository.findById(fileId);
+        Optional<StoredFile> file = fileRepository.findByIdAndType(fileId, FileType.ITEM_IMAGE);
         if (file.isEmpty()) {
             return defaultImage();
         }
         try {
-            return new ImageContent(storageService.read(file.get().getStorageFilename()), false);
+            return new ImageContent(storageService.read(FileType.ITEM_IMAGE, file.get().getStorageFilename()), false);
         } catch (IOException exception) {
             if (exception instanceof NoSuchFileException) {
                 return defaultImage();

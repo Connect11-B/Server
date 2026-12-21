@@ -5,10 +5,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.connect11.server.domain.file.entity.FileType;
+import com.connect11.server.domain.file.entity.StoredFile;
+import com.connect11.server.domain.file.repository.StoredFileRepository;
+import com.connect11.server.domain.user.entity.User;
+import com.connect11.server.domain.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,10 +24,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Transactional
 class PublicItemApiTest {
 
     @Autowired
@@ -30,9 +38,16 @@ class PublicItemApiTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private StoredFileRepository fileRepository;
+
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private Long publicItemId;
     private Long hiddenItemId;
+    private User applicant;
 
     @BeforeEach
     void seedItems() {
@@ -218,7 +233,19 @@ class PublicItemApiTest {
     }
 
     private void insertRental(long itemId, LocalDate pickupDate, LocalDate returnDate, String status) {
-        jdbcTemplate.update("insert into rentals (item_id, desired_pickup_date, expected_return_date, status) "
-                        + "values (?, ?, ?, ?)", itemId, pickupDate, returnDate, status);
+        if (applicant == null) {
+            applicant = userRepository.saveAndFlush(
+                    User.createStudent("item-test@example.edu", "test", "테스트", "8101"));
+        }
+        StoredFile signature = fileRepository.saveAndFlush(StoredFile.create(
+                FileType.RENTAL_SIGNATURE, "signature.png", UUID.randomUUID() + ".png", 1L));
+        jdbcTemplate.update("""
+                insert into rentals (item_id, desired_pickup_date, expected_return_date, status, user_id,
+                                     applicant_name, student_number, item_name, asset_code, purpose, created_at,
+                                     signature_file_id)
+                select item_id, ?, ?, ?, ?, ?, ?, name, asset_code, '수업', current_timestamp, ?
+                from items where item_id = ?
+                """, pickupDate, returnDate, status, applicant.getId(), applicant.getName(),
+                applicant.getStudentNumber(), signature.getId(), itemId);
     }
 }
