@@ -47,7 +47,7 @@ public class Rental {
     @Column(name = "applicant_name", nullable = false, updatable = false, length = 50)
     private String applicantName;
 
-    @Column(name = "student_number", nullable = false, updatable = false, length = 20)
+    @Column(name = "student_number", updatable = false, length = 20)
     private String studentNumber;
 
     @Column(name = "item_name", nullable = false, updatable = false)
