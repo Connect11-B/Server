@@ -67,8 +67,8 @@ class InquiryApiTest {
         studentId = insertUser("student@dgsw.hs.kr", "학생", "1101", "STUDENT");
         otherStudentId = insertUser("other@dgsw.hs.kr", "다른학생", "1102", "STUDENT");
         adminId = insertUser("admin@dgsw.hs.kr", "관리자", "ADMIN-1", "ADMIN");
-        itemId = insertItem("ITEM-001", "공학용 계산기", "전자기기", "ACTIVE");
-        hiddenItemId = insertItem("ITEM-002", "수리 중 계산기", "전자기기", "INSPECTION");
+        itemId = insertItem("ITEM-001", "공학용 계산기", "노트북", "ACTIVE");
+        hiddenItemId = insertItem("ITEM-002", "수리 중 계산기", "노트북", "INSPECTION");
     }
 
     @AfterEach
@@ -291,7 +291,7 @@ class InquiryApiTest {
                 .andExpect(jsonPath("$.data.items[0].studentNumber").value("1101"))
                 .andExpect(jsonPath("$.data.items[0].email").doesNotExist());
 
-        mockMvc.perform(get("/api/v1/admin/inquiries").param("status", "CLOSED").param("itemCategory", "전자기기")
+        mockMvc.perform(get("/api/v1/admin/inquiries").param("status", "CLOSED").param("itemCategory", "노트북")
                         .header("Authorization", admin()))
                 .andExpect(jsonPath("$.data.items", hasSize(1)))
                 .andExpect(jsonPath("$.data.items[0].inquiryId").value(closed));

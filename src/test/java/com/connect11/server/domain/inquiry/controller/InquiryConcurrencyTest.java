@@ -72,7 +72,7 @@ class InquiryConcurrencyTest {
                 + "values ('student@dgsw.hs.kr', 'hash', '학생', '1101', 'STUDENT', 'ACTIVE', current_timestamp, current_timestamp)");
         studentId = jdbcTemplate.queryForObject("select user_id from users where email = 'student@dgsw.hs.kr'", Long.class);
         jdbcTemplate.update("insert into items (asset_code, name, category, operation_status) "
-                + "values ('ITEM-001', '공학용 계산기', '전자기기', 'ACTIVE')");
+                + "values ('ITEM-001', '공학용 계산기', '노트북', 'ACTIVE')");
         itemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = 'ITEM-001'", Long.class);
     }
 

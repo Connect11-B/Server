@@ -49,10 +49,10 @@ class AdminItemApiTest {
         when(sessionStore.isActive(any(), any())).thenReturn(true);
         jdbcTemplate.update("delete from items");
         jdbcTemplate.update("insert into items (asset_code, name, category, operation_status, description, storage_location, image_url) values (?, ?, ?, ?, ?, ?, ?)",
-                "SEED-001", "기존 계산기", "전자기기", "ACTIVE", "기존 설명", "본관 1층", "https://example.edu/old.jpg");
+                "SEED-001", "기존 계산기", "노트북", "ACTIVE", "기존 설명", "본관 1층", "https://example.edu/old.jpg");
         seedItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "SEED-001");
         jdbcTemplate.update("insert into items (asset_code, name, category, operation_status) values (?, ?, ?, ?)",
-                "HIDDEN-001", "수리 중 계산기", "전자기기", "INSPECTION");
+                "HIDDEN-001", "수리 중 계산기", "노트북", "INSPECTION");
         hiddenItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "HIDDEN-001");
     }
 
@@ -62,7 +62,7 @@ class AdminItemApiTest {
                         .header("Authorization", adminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"assetCode":"NEW-001","name":"공학용 계산기","category":"전자기기",
+                                {"assetCode":"NEW-001","name":"공학용 계산기","category":"노트북",
                                  "description":"공학용","storageLocation":"본관 2층","imageUrl":"https://example.edu/new.jpg"}
                                 """))
                 .andExpect(status().isCreated())
@@ -115,10 +115,10 @@ class AdminItemApiTest {
                         .header("Authorization", adminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"assetCode":"FIRST-001","name":"카메라","category":"촬영·음향","storageLocation":"본관"}
+                                {"assetCode":"FIRST-001","name":"카메라","category":"카메라","storageLocation":"본관"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.category").value("촬영·음향"));
+                .andExpect(jsonPath("$.data.category").value("카메라"));
     }
 
     @Test
@@ -127,7 +127,7 @@ class AdminItemApiTest {
                         .header("Authorization", adminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"assetCode":"SEED-001","name":"중복 물품","category":"전자기기","storageLocation":"본관"}
+                                {"assetCode":"SEED-001","name":"중복 물품","category":"노트북","storageLocation":"본관"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.api.featureCode").value("ITEM_CREATE"))
@@ -209,7 +209,7 @@ class AdminItemApiTest {
         mockMvc.perform(get("/api/v1/admin/items")
                         .header("Authorization", adminToken())
                         .param("query", "수리 중")
-                        .param("category", "전자기기")
+                        .param("category", "노트북")
                         .param("operationStatus", "INSPECTION"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))

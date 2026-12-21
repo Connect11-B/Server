@@ -12,7 +12,7 @@ class PropertiesConfigTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(PropertiesConfig.class)
-            .withPropertyValues("app.item.categories[0]=전자기기");
+            .withPropertyValues("app.item.categories[0]=노트북");
 
     @Test
     void prod_프로필에서_log_모드면_기동_실패() {

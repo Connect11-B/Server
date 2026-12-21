@@ -74,7 +74,7 @@ class AdminItemStatusApiTest {
         admin = userRepository.saveAndFlush(User.createAdmin("status-" + unique + "@example.org", "hash",
                 "운영자", "A" + unique.substring(0, 19)));
         jdbcTemplate.update("insert into items (asset_code, name, category, operation_status) values (?, ?, ?, ?)",
-                "STATUS-001", "상태 변경 물품", "전자기기", "ACTIVE");
+                "STATUS-001", "상태 변경 물품", "노트북", "ACTIVE");
         itemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class,
                 "STATUS-001");
     }

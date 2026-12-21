@@ -14,15 +14,15 @@ class ItemCategoryPropertiesTest {
     @Test
     void 카테고리_목록이_없거나_빈_이름이_있으면_서버가_시작되지_않는다() {
         runner.run(context -> assertThat(context).hasFailed());
-        runner.withPropertyValues("app.item.categories[0]=전자기기", "app.item.categories[1]= ")
+        runner.withPropertyValues("app.item.categories[0]=노트북", "app.item.categories[1]= ")
                 .run(context -> assertThat(context).hasFailed());
     }
 
     @Test
     void 카테고리_목록을_설정한_순서대로_읽는다() {
-        runner.withPropertyValues("app.item.categories[0]=전자기기", "app.item.categories[1]=기타")
+        runner.withPropertyValues("app.item.categories[0]=노트북", "app.item.categories[1]=기타")
                 .run(context -> assertThat(context.getBean(ItemCategoryProperties.class).categories())
-                        .containsExactly("전자기기", "기타"));
+                        .containsExactly("노트북", "기타"));
     }
 
     @EnableConfigurationProperties(ItemCategoryProperties.class)
