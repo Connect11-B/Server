@@ -13,6 +13,8 @@ import com.connect11.server.domain.auth.repository.RefreshSessionStore;
 import com.connect11.server.domain.user.entity.Role;
 import com.connect11.server.global.security.JwtProvider;
 import com.jayway.jsonpath.JsonPath;
+import java.time.LocalDate;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -291,6 +293,30 @@ class InquiryApiTest {
                         .header("Authorization", admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(0)));
+    }
+
+    @Test
+    void 관리자_목록은_시작일이나_종료일만_지정해도_경계일과_전체_건수를_반영한다() throws Exception {
+        LocalDate boundary = LocalDate.of(2026, 12, 10);
+        for (int offset = -1; offset <= 1; offset++) {
+            var createdAt = boundary.plusDays(offset).atStartOfDay();
+            jdbcTemplate.update("""
+                    insert into inquiries (inquiry_id, author_id, item_id, title, status, created_at, updated_at)
+                    values (?, ?, ?, ?, 'OPEN', ?, ?)
+                    """, UUID.randomUUID(), studentId, itemId, createdAt.toLocalDate().toString(), createdAt, createdAt);
+        }
+
+        // 첫 페이지를 채워 목록 쿼리와 count 쿼리가 모두 실행되도록 한다.
+        mockMvc.perform(get("/api/v1/admin/inquiries").header("Authorization", admin())
+                        .param("from", boundary.toString()).param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].title").value("2026-12-11"))
+                .andExpect(jsonPath("$.data.totalElements").value(2));
+        mockMvc.perform(get("/api/v1/admin/inquiries").header("Authorization", admin())
+                        .param("to", boundary.toString()).param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].title").value("2026-12-10"))
+                .andExpect(jsonPath("$.data.totalElements").value(2));
     }
 
     @Test
