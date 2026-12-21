@@ -67,7 +67,7 @@ class AuthApiTest {
     }
 
     private static final String SIGNUP_JSON = """
-            {"signupToken":"t","email":"student@school.kr","password":"Example123!","displayName":"예시학생","studentNumber":"1234"}
+            {"signupToken":"t","email":"student@school.kr","password":"Example123!","displayName":"예시학생"}
             """;
 
     @Test
@@ -92,7 +92,7 @@ class AuthApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"signupToken":"t","email":"student@school.kr","password":"Example123!",
-                                 "displayName":"예시학생","studentNumber":"1234","role":"ADMIN","status":"ACTIVE"}
+                                 "displayName":"예시학생","role":"ADMIN","status":"ACTIVE"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.role").value("STUDENT"));
@@ -100,7 +100,7 @@ class AuthApiTest {
         verify(signupService).signup(any());
         org.assertj.core.api.Assertions.assertThat(SignupRequest.class.getRecordComponents())
                 .extracting(c -> c.getName())
-                .containsExactly("signupToken", "email", "password", "displayName", "studentNumber");
+                .containsExactly("signupToken", "email", "password", "displayName");
     }
 
     @Test
@@ -113,19 +113,6 @@ class AuthApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.api.featureCode").value("SIGNUP"))
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
-    }
-
-    @Test
-    void 학번_형식이_틀리면_400() throws Exception {
-        for (String bad : new String[]{"", "123", "12345", "12 4", "abcd", "ADMIN-0123456789ab", "１２３４"}) {
-            mockMvc.perform(post("/api/v1/auth/signup")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("""
-                                    {"signupToken":"t","email":"student@school.kr","password":"Example123!","displayName":"학생","studentNumber":"%s"}
-                                    """.formatted(bad)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
-        }
     }
 
     @Test
