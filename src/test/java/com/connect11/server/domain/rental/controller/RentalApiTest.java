@@ -96,8 +96,8 @@ class RentalApiTest {
     @BeforeEach
     void setUp() throws Exception {
         when(sessions.isActive(any(), any())).thenReturn(true);
-        student = users.save(User.createStudent("rental1@example.edu", "test", "신청자", "8311"));
-        other = users.save(User.createStudent("rental2@example.edu", "test", "다른 학생", "8312"));
+        student = users.save(User.createStudent("rental1@example.edu", "test", "신청자"));
+        other = users.save(User.createStudent("rental2@example.edu", "test", "다른 학생"));
         token = bearer(student.getId(), Role.STUDENT);
         otherToken = bearer(other.getId(), Role.STUDENT);
         admin = bearer(98765L, Role.ADMIN);
