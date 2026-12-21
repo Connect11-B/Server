@@ -54,9 +54,9 @@ class PublicItemApiTest {
         jdbcTemplate.update("delete from rentals");
         jdbcTemplate.update("delete from items");
         insertItem("ST-001", "Blue Vest", "기타", "ACTIVE");
-        insertItem("ST-002", "Science Kit", "실습장비", "ACTIVE");
-        insertItem("ST-003", "Blue Notebook", "실습장비", "ACTIVE");
-        insertItem("ST-004", "Hidden Chair", "주변기기", "STOPPED");
+        insertItem("ST-002", "Science Kit", "삼각대", "ACTIVE");
+        insertItem("ST-003", "Blue Notebook", "삼각대", "ACTIVE");
+        insertItem("ST-004", "Hidden Chair", "태블릿", "STOPPED");
         publicItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "ST-001");
         hiddenItemId = jdbcTemplate.queryForObject("select item_id from items where asset_code = ?", Long.class, "ST-004");
     }
@@ -67,7 +67,7 @@ class PublicItemApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.api.name").value("공개 물품 카테고리 조회"))
                 .andExpect(jsonPath("$.data").isArray())
-                .andExpect(jsonPath("$.data", contains("전자기기", "주변기기", "촬영·음향", "실습장비", "기타")));
+                .andExpect(jsonPath("$.data", contains("노트북", "태블릿", "카메라", "삼각대", "기타")));
     }
 
     @Test
@@ -167,7 +167,7 @@ class PublicItemApiTest {
     @Test
     void 물품_목록은_분류와_상태를_필터하고_cursor로_다음_페이지를_이어간다() throws Exception {
         MvcResult firstPage = mockMvc.perform(get("/api/v1/items")
-                        .param("category", "실습장비")
+                        .param("category", "삼각대")
                         .param("operationStatus", "ACTIVE")
                         .param("pageSize", "1"))
                 .andExpect(status().isOk())
@@ -178,7 +178,7 @@ class PublicItemApiTest {
 
         String cursor = OBJECT_MAPPER.readTree(firstPage.getResponse().getContentAsString())
                 .path("data").path("nextCursor").asText();
-        mockMvc.perform(get("/api/v1/items").param("category", "실습장비").param("pageSize", "1").param("cursor", cursor))
+        mockMvc.perform(get("/api/v1/items").param("category", "삼각대").param("pageSize", "1").param("cursor", cursor))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].name").value("Blue Notebook"))
@@ -191,7 +191,7 @@ class PublicItemApiTest {
 
     @Test
     void 등록된_카테고리에_공개_물품이_없으면_빈_목록을_반환한다() throws Exception {
-        mockMvc.perform(get("/api/v1/items").param("category", "주변기기"))
+        mockMvc.perform(get("/api/v1/items").param("category", "태블릿"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(0));
     }

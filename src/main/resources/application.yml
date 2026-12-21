@@ -25,10 +25,10 @@ management:
 app:
   item:
     categories:
-      - 전자기기
-      - 주변기기
-      - 촬영·음향
-      - 실습장비
+      - 노트북
+      - 태블릿
+      - 카메라
+      - 삼각대
       - 기타
   jwt:
     secret: ${JWT_SECRET}
