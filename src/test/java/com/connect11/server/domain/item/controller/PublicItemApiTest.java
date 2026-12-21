@@ -235,7 +235,7 @@ class PublicItemApiTest {
     private void insertRental(long itemId, LocalDate pickupDate, LocalDate returnDate, String status) {
         if (applicant == null) {
             applicant = userRepository.saveAndFlush(
-                    User.createStudent("item-test@example.edu", "test", "테스트", "8101"));
+                    User.createStudent("item-test@example.edu", "test", "테스트"));
         }
         StoredFile signature = fileRepository.saveAndFlush(StoredFile.create(
                 FileType.RENTAL_SIGNATURE, "signature.png", UUID.randomUUID() + ".png", 1L));
