@@ -101,7 +101,7 @@ class RentalApiTest {
         token = bearer(student.getId(), Role.STUDENT);
         otherToken = bearer(other.getId(), Role.STUDENT);
         admin = bearer(98765L, Role.ADMIN);
-        itemId = items.save(Item.create("R-001", "노트북", "전자기기", null, "도서관", null)).getId();
+        itemId = items.save(Item.create("R-001", "노트북", "노트북", null, "도서관", null)).getId();
         png = signature(true);
     }
 
