@@ -1,11 +1,10 @@
 package com.connect11.server.global.util;
 
-import java.nio.charset.StandardCharsets;
-
 public final class PasswordPolicy {
 
-    public static final int MIN_LENGTH = 10;
-    public static final int MAX_LENGTH = 72;
+    public static final int MIN_LENGTH = 8;
+    public static final int MAX_LENGTH = 20;
+    public static final int BCRYPT_MAX_BYTES = 72;
 
     private PasswordPolicy() {
     }
@@ -15,9 +14,6 @@ public final class PasswordPolicy {
             return false;
         }
         if (password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
-            return false;
-        }
-        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_LENGTH) {
             return false;
         }
         boolean letter = false;

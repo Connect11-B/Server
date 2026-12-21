@@ -64,10 +64,8 @@ class SignupServiceImplTest {
         when(tokenStore.markUsed(VerificationPurpose.SIGNUP, TOKEN)).thenReturn(true);
     }
 
-    private static final String STUDENT_NO = "1234";
-
     private SignupRequest request(String email, String password, String name) {
-        return new SignupRequest(TOKEN, email, password, name, STUDENT_NO);
+        return new SignupRequest(TOKEN, email, password, name);
     }
 
     private CustomErrorCode errorOf(ThrowingCallable callable) {
@@ -90,7 +88,7 @@ class SignupServiceImplTest {
         assertThat(saved.getRole()).isEqualTo(Role.STUDENT);
         assertThat(saved.getEmail()).isEqualTo(EMAIL);
         assertThat(saved.getName()).isEqualTo("예시학생");
-        assertThat(saved.getStudentNumber()).isEqualTo(STUDENT_NO);
+        assertThat(saved.getStudentNumber()).isNull();
         assertThat(saved.isActive()).isTrue();
         assertThat(saved.getPasswordHash()).isNotEqualTo(PASSWORD);
         assertThat(encoder.matches(PASSWORD, saved.getPasswordHash())).isTrue();
@@ -179,17 +177,6 @@ class SignupServiceImplTest {
     }
 
     @Test
-    void 이미_등록된_학번이면_409이고_토큰은_소비되지_않는다() {
-        validToken();
-        when(userRepository.existsByStudentNumber(STUDENT_NO)).thenReturn(true);
-
-        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "학생"))))
-                .isEqualTo(AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
-        verify(tokenStore, never()).markUsed(any(), any());
-        verify(userRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
     void 동시에_같은_토큰을_쓰면_소비에_실패한_쪽은_ALREADY_USED() {
         tokenIs(EMAIL, false, NOW.getEpochSecond() + 300);
         when(tokenStore.markUsed(VerificationPurpose.SIGNUP, TOKEN)).thenReturn(false);
@@ -212,12 +199,12 @@ class SignupServiceImplTest {
     }
 
     @Test
-    void 동시_가입으로_학번_UNIQUE_제약에_걸리면_409_STUDENT_NUMBER_ALREADY_REGISTERED() {
+    void 이메일_중복이_아닌_제약_위반은_중복_오류로_바꾸지_않는다() {
         validToken();
-        when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("dup"));
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("not null"));
 
-        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "학생"))))
-                .isEqualTo(AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
+        assertThatThrownBy(() -> service.signup(request(EMAIL, PASSWORD, "학생")))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

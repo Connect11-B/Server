@@ -71,7 +71,7 @@ class AuthServiceImplTest {
         service = new AuthServiceImpl(userRepository, encoder, jwtProvider, sessionStore, limiter,
                 new SecretHasher(props), props);
 
-        user = User.createStudent(EMAIL, encoder.encode(PASSWORD), "예시학생", "1234");
+        user = User.createStudent(EMAIL, encoder.encode(PASSWORD), "예시학생");
         ReflectionTestUtils.setField(user, "id", 1L);
 
         when(limiter.increment(anyString(), any())).thenReturn(1L);

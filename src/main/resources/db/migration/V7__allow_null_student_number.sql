@@ -1,0 +1,1 @@
+ALTER TABLE users ALTER COLUMN student_number DROP NOT NULL;
