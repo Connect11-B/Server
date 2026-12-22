@@ -57,6 +57,10 @@ public class User extends BaseTimeEntity {
         return new User(email, passwordHash, name, null, Role.STUDENT);
     }
 
+    public static User createStudent(String email, String passwordHash, String name, String studentNumber) {
+        return new User(email, passwordHash, name, studentNumber, Role.STUDENT);
+    }
+
     public static User createAdmin(String email, String passwordHash, String name, String studentNumber) {
         return new User(email, passwordHash, name, studentNumber, Role.ADMIN);
     }
