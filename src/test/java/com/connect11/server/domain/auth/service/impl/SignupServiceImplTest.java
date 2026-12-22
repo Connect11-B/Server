@@ -80,21 +80,21 @@ class SignupServiceImplTest {
     void 가입에_성공하면_STUDENT_계정이_만들어지고_비밀번호는_해시로_저장된다() {
         validToken();
 
-        SignupResponse response = service.signup(request(" Student@School.kr ", PASSWORD, "  예시학생 "));
+        SignupResponse response = service.signup(request(" Student@School.kr ", PASSWORD, "  1218예시학생 "));
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(captor.capture());
         User saved = captor.getValue();
         assertThat(saved.getRole()).isEqualTo(Role.STUDENT);
         assertThat(saved.getEmail()).isEqualTo(EMAIL);
-        assertThat(saved.getName()).isEqualTo("예시학생");
-        assertThat(saved.getStudentNumber()).isNull();
+        assertThat(saved.getName()).isEqualTo("1218예시학생");
+        assertThat(saved.getStudentNumber()).isEqualTo("1218");
         assertThat(saved.isActive()).isTrue();
         assertThat(saved.getPasswordHash()).isNotEqualTo(PASSWORD);
         assertThat(encoder.matches(PASSWORD, saved.getPasswordHash())).isTrue();
         assertThat(response.role()).isEqualTo(Role.STUDENT);
         assertThat(response.email()).isEqualTo(EMAIL);
-        assertThat(response.displayName()).isEqualTo("예시학생");
+        assertThat(response.displayName()).isEqualTo("1218예시학생");
         verify(tokenStore).markUsed(VerificationPurpose.SIGNUP, TOKEN);
     }
 
@@ -102,7 +102,7 @@ class SignupServiceImplTest {
     void 토큰이_없으면_401_SIGNUP_TOKEN_INVALID() {
         when(tokenStore.find(VerificationPurpose.SIGNUP, TOKEN)).thenReturn(Optional.empty());
 
-        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "학생"))))
+        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "1218학생"))))
                 .isEqualTo(AuthErrorCode.SIGNUP_TOKEN_INVALID);
         verify(userRepository, never()).saveAndFlush(any());
     }
@@ -111,7 +111,7 @@ class SignupServiceImplTest {
     void 토큰에_귀속된_이메일과_다르면_INVALID이고_토큰은_소비되지_않는다() {
         validToken();
 
-        assertThat(errorOf(() -> service.signup(request("other@school.kr", PASSWORD, "학생"))))
+        assertThat(errorOf(() -> service.signup(request("other@school.kr", PASSWORD, "1218학생"))))
                 .isEqualTo(AuthErrorCode.SIGNUP_TOKEN_INVALID);
         verify(tokenStore, never()).markUsed(any(), any());
         verify(userRepository, never()).saveAndFlush(any());
@@ -121,7 +121,7 @@ class SignupServiceImplTest {
     void 이미_사용된_토큰은_409_ALREADY_USED() {
         tokenIs(EMAIL, true, NOW.getEpochSecond() + 300);
 
-        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "학생"))))
+        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "1218학생"))))
                 .isEqualTo(AuthErrorCode.SIGNUP_TOKEN_ALREADY_USED);
         verify(userRepository, never()).saveAndFlush(any());
     }
@@ -130,7 +130,7 @@ class SignupServiceImplTest {
     void 만료된_토큰은_410_EXPIRED() {
         tokenIs(EMAIL, false, NOW.getEpochSecond());
 
-        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "학생"))))
+        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "1218학생"))))
                 .isEqualTo(AuthErrorCode.SIGNUP_TOKEN_EXPIRED);
         verify(userRepository, never()).saveAndFlush(any());
     }
@@ -140,7 +140,7 @@ class SignupServiceImplTest {
         validToken();
 
         for (String bad : new String[]{"short1A", "onlyletterspassword", "1234567890123", "a1".repeat(37)}) {
-            assertThat(errorOf(() -> service.signup(request(EMAIL, bad, "학생"))))
+            assertThat(errorOf(() -> service.signup(request(EMAIL, bad, "1218학생"))))
                     .isEqualTo(AuthErrorCode.PASSWORD_POLICY_VIOLATION);
         }
         verify(tokenStore, never()).markUsed(any(), any());
@@ -161,7 +161,7 @@ class SignupServiceImplTest {
     void 이름은_공백_정리_후_30자까지_허용() {
         validToken();
 
-        service.signup(request(EMAIL, PASSWORD, "  " + "가".repeat(30) + "  "));
+        service.signup(request(EMAIL, PASSWORD, "  1218" + "가".repeat(26) + "  "));
 
         verify(userRepository).saveAndFlush(any(User.class));
     }
@@ -171,7 +171,7 @@ class SignupServiceImplTest {
         validToken();
         when(userRepository.existsByEmail(EMAIL)).thenReturn(true);
 
-        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "학생"))))
+        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "1218학생"))))
                 .isEqualTo(AuthErrorCode.EMAIL_ALREADY_REGISTERED);
         verify(tokenStore, never()).markUsed(any(), any());
     }
@@ -181,7 +181,7 @@ class SignupServiceImplTest {
         tokenIs(EMAIL, false, NOW.getEpochSecond() + 300);
         when(tokenStore.markUsed(VerificationPurpose.SIGNUP, TOKEN)).thenReturn(false);
 
-        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "학생"))))
+        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "1218학생"))))
                 .isEqualTo(AuthErrorCode.SIGNUP_TOKEN_ALREADY_USED);
         verify(userRepository, never()).saveAndFlush(any());
     }
@@ -192,7 +192,7 @@ class SignupServiceImplTest {
         when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("dup"));
         when(userRepository.existsByEmail(EMAIL)).thenReturn(false, true);
 
-        assertThatThrownBy(() -> service.signup(request(EMAIL, PASSWORD, "학생")))
+        assertThatThrownBy(() -> service.signup(request(EMAIL, PASSWORD, "1218학생")))
                 .isInstanceOf(CustomException.class)
                 .extracting(e -> ((CustomException) e).getErrorCode())
                 .isEqualTo(AuthErrorCode.EMAIL_ALREADY_REGISTERED);
@@ -203,12 +203,55 @@ class SignupServiceImplTest {
         validToken();
         when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("not null"));
 
-        assertThatThrownBy(() -> service.signup(request(EMAIL, PASSWORD, "학생")))
+        assertThatThrownBy(() -> service.signup(request(EMAIL, PASSWORD, "1218학생")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void 요청_객체의_toString에는_비밀번호와_토큰이_나오지_않는다() {
-        assertThat(request(EMAIL, PASSWORD, "학생").toString()).doesNotContain(PASSWORD).doesNotContain(TOKEN);
+        assertThat(request(EMAIL, PASSWORD, "1218학생").toString()).doesNotContain(PASSWORD).doesNotContain(TOKEN);
+    }
+
+    @Test
+    void 이름_앞의_학번_4자리를_학번으로_저장한다() {
+        validToken();
+
+        service.signup(request(EMAIL, PASSWORD, "1218 황호철"));
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(captor.capture());
+        assertThat(captor.getValue().getStudentNumber()).isEqualTo("1218");
+        assertThat(captor.getValue().getName()).isEqualTo("1218 황호철");
+    }
+
+    @Test
+    void 이름_앞에_학번_4자리가_없으면_VALIDATION_ERROR이고_토큰은_소비되지_않는다() {
+        validToken();
+
+        for (String bad : new String[]{"황호철", "121황호철", "12180황호철", "1218", "황호철1218"}) {
+            assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, bad))))
+                    .as(bad).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        }
+        verify(tokenStore, never()).markUsed(any(), any());
+    }
+
+    @Test
+    void 이미_가입된_학번이면_409이고_토큰은_소비되지_않는다() {
+        validToken();
+        when(userRepository.existsByStudentNumber("1218")).thenReturn(true);
+
+        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "1218학생"))))
+                .isEqualTo(AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
+        verify(tokenStore, never()).markUsed(any(), any());
+    }
+
+    @Test
+    void 동시_가입으로_학번_UNIQUE_제약에_걸리면_409_STUDENT_NUMBER_ALREADY_REGISTERED() {
+        validToken();
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("dup"));
+        when(userRepository.existsByStudentNumber("1218")).thenReturn(false, true);
+
+        assertThat(errorOf(() -> service.signup(request(EMAIL, PASSWORD, "1218학생"))))
+                .isEqualTo(AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
     }
 }

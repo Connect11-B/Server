@@ -15,6 +15,8 @@ import com.connect11.server.global.security.SecretHasher;
 import com.connect11.server.global.util.EmailNormalizer;
 import com.connect11.server.global.util.PasswordPolicy;
 import java.time.Clock;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Service;
 public class SignupServiceImpl implements SignupService {
 
     static final int MAX_NAME_LENGTH = 30;
+    private static final Pattern STUDENT_NUMBER_PREFIX = Pattern.compile("^(\\d{4})\\s*\\D.*$");
 
     private final VerificationTokenStore tokenStore;
     private final UserRepository userRepository;
@@ -54,11 +57,19 @@ public class SignupServiceImpl implements SignupService {
         if (displayName.isEmpty() || displayName.length() > MAX_NAME_LENGTH) {
             throw new CustomException(ErrorCode.VALIDATION_ERROR);
         }
+        Matcher matcher = STUDENT_NUMBER_PREFIX.matcher(displayName);
+        if (!matcher.matches()) {
+            throw new CustomException(ErrorCode.VALIDATION_ERROR);
+        }
+        String studentNumber = matcher.group(1);
         if (!PasswordPolicy.isValid(request.password())) {
             throw new CustomException(AuthErrorCode.PASSWORD_POLICY_VIOLATION);
         }
         if (userRepository.existsByEmail(email)) {
             throw new CustomException(AuthErrorCode.EMAIL_ALREADY_REGISTERED);
+        }
+        if (userRepository.existsByStudentNumber(studentNumber)) {
+            throw new CustomException(AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
         }
 
         if (!tokenStore.markUsed(VerificationPurpose.SIGNUP, token)) {
@@ -67,12 +78,15 @@ public class SignupServiceImpl implements SignupService {
 
         try {
             User user = userRepository.saveAndFlush(
-                    User.createStudent(email, passwordEncoder.encode(request.password()), displayName));
+                    User.createStudent(email, passwordEncoder.encode(request.password()), displayName, studentNumber));
             log.info("회원가입 완료: userId={}", user.getId());
             return SignupResponse.from(user);
         } catch (DataIntegrityViolationException e) {
             if (userRepository.existsByEmail(email)) {
                 throw new CustomException(AuthErrorCode.EMAIL_ALREADY_REGISTERED);
+            }
+            if (userRepository.existsByStudentNumber(studentNumber)) {
+                throw new CustomException(AuthErrorCode.STUDENT_NUMBER_ALREADY_REGISTERED);
             }
             throw e;
         }
