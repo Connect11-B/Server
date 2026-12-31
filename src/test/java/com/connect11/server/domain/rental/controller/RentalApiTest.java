@@ -15,6 +15,8 @@ import com.connect11.server.domain.auth.repository.RefreshSessionStore;
 import com.connect11.server.domain.file.entity.FileType;
 import com.connect11.server.domain.file.entity.StoredFile;
 import com.connect11.server.domain.file.repository.StoredFileRepository;
+import com.connect11.server.domain.file.service.FileService;
+import com.connect11.server.domain.file.service.RentalSignatureMigration;
 import com.connect11.server.domain.item.entity.Item;
 import com.connect11.server.domain.item.repository.ItemRepository;
 import com.connect11.server.domain.rental.dto.RentalCreateRequest;
@@ -27,15 +29,19 @@ import com.connect11.server.global.security.JwtProvider;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +68,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class RentalApiTest {
 
     private static final String RENTALS = "/api/v1/rentals";
+    private static final String APPLICATION = RENTALS + "/{id}/application.pdf";
     private static final String ADMIN = "/api/v1/admin/rentals";
     private static final String AUTH = "Authorization";
 
@@ -79,6 +86,7 @@ class RentalApiTest {
     @Autowired private ItemRepository items;
     @Autowired private RentalRepository rentals;
     @Autowired private StoredFileRepository files;
+    @Autowired private FileService fileService;
     @Autowired private RentalService rentalService;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private JdbcTemplate jdbc;
@@ -109,13 +117,15 @@ class RentalApiTest {
     void cleanUp() throws IOException {
         rentals.deleteAllInBatch();
         files.deleteAllInBatch();
-        Path directory = storageDir.resolve("signatures");
-        if (Files.isDirectory(directory)) {
-            try (var paths = Files.list(directory)) {
-                for (var path : paths.toList()) Files.delete(path);
+        for (String name : List.of("signatures", "applications")) {
+            Path directory = storageDir.resolve(name);
+            if (Files.isDirectory(directory)) {
+                try (var paths = Files.list(directory)) {
+                    for (var path : paths.toList()) Files.delete(path);
+                }
             }
+            Files.deleteIfExists(directory);
         }
-        Files.deleteIfExists(directory);
         items.deleteById(itemId);
         users.deleteAll(List.of(student, other));
     }
@@ -130,6 +140,7 @@ class RentalApiTest {
                 .andExpect(jsonPath("$.data.purpose").value("발표 준비"))
                 .andExpect(jsonPath("$.data.createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.data.signature").doesNotExist())
+                .andExpect(jsonPath("$.data.applicationFileId").doesNotExist())
                 .andExpect(jsonPath("$.data.signatureFileId").doesNotExist());
         long id = onlyId();
         jdbc.update("update items set name = '바뀐 이름' where item_id = ?", itemId);
@@ -151,10 +162,16 @@ class RentalApiTest {
         long id = apply();
         StoredFile stored = signatureFile(id);
         assertThat(stored.getType()).isEqualTo(FileType.RENTAL_SIGNATURE);
-        assertThat(stored.getStorageFilename()).matches("[0-9a-f-]{36}\\.png");
-        assertThat(stored.getSizeBytes()).isEqualTo(png.length);
+        assertThat(stored.getStorageFilename()).matches("[0-9a-f-]{36}\\.enc");
+        assertThat(stored.getContentType()).isEqualTo("image/png");
+        assertThat(stored.getOriginalFilename()).isEqualTo("signature.png");
+        byte[] encrypted = Files.readAllBytes(signaturePath(stored));
+        assertThat(stored.getSizeBytes()).isEqualTo(encrypted.length);
+        assertThat(encrypted).isNotEqualTo(png).hasSize(png.length + 29);
         assertThat(storageDir.resolve(stored.getStorageFilename())).doesNotExist();
-        assertThat(signaturePath(stored)).hasBinaryContent(png);
+        try (var paths = Files.list(storageDir.resolve("signatures"))) {
+            assertThat(paths).containsExactly(signaturePath(stored));
+        }
 
         mvc.perform(get("/api/v1/files/images/{id}", stored.getId()))
                 .andExpect(status().isOk())
@@ -163,6 +180,177 @@ class RentalApiTest {
         Files.delete(signaturePath(stored));
         mvc.perform(get(RENTALS + "/{id}/signature", id).header(AUTH, token))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("FILE_NOT_FOUND"));
+    }
+
+    @Test
+    void 손상된_서명이나_암호문_대신_넣은_PNG는_반환하지_않는다() throws Exception {
+        long id = apply();
+        Path path = signaturePath(signatureFile(id));
+        byte[] encrypted = Files.readAllBytes(path);
+        encrypted[encrypted.length - 1] ^= 1;
+        for (byte[] invalid : List.of(encrypted, png)) {
+            Files.write(path, invalid);
+            mvc.perform(get(RENTALS + "/{id}/signature", id).header(AUTH, otherToken))
+                    .andExpect(status().isNotFound());
+            mvc.perform(get(RENTALS + "/{id}/signature", id).header(AUTH, token))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.error.code").value("DOCUMENT_DECRYPTION_FAILED"));
+        }
+    }
+
+    @Test
+    void 기존_PNG_이관은_서명_ID와_PDF를_보존하고_재실행해도_중복_저장하지_않는다() throws Exception {
+        long id = apply();
+        StoredFile legacy = restoreLegacySignature(id);
+        Path original = signaturePath(legacy);
+        byte[] originalPdf = Files.readAllBytes(applicationPath(id));
+        mvc.perform(get(RENTALS + "/{id}/signature", id).header(AUTH, token))
+                .andExpect(status().isOk()).andExpect(content().bytes(png));
+
+        var migration = new RentalSignatureMigration(fileService);
+        migration.run(null);
+        StoredFile updated = signatureFile(id);
+        assertThat(updated.getId()).isEqualTo(legacy.getId());
+        assertThat(updated.getStorageFilename()).endsWith(".enc");
+        assertThat(original).doesNotExist();
+        assertThat(updated.getSizeBytes()).isEqualTo(Files.size(signaturePath(updated)));
+        migration.run(null);
+        assertThat(signatureFile(id).getStorageFilename()).isEqualTo(updated.getStorageFilename());
+        assertThat(files.count()).isEqualTo(2);
+        assertThat(applicationPath(id)).hasBinaryContent(originalPdf);
+        mvc.perform(get(RENTALS + "/{id}/signature", id).header(AUTH, admin))
+                .andExpect(status().isOk()).andExpect(content().bytes(png));
+        mvc.perform(get(APPLICATION, id).header(AUTH, token))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF));
+    }
+
+    @Test
+    void 이관이_롤백되면_기존_PNG와_파일명을_유지하고_암호문만_제거한다() throws Exception {
+        long id = apply();
+        StoredFile legacy = restoreLegacySignature(id);
+        Path original = signaturePath(legacy);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(fileService.encryptNextLegacySignature(0)).contains(legacy.getId());
+            assertThat(original).isRegularFile();
+            assertThat(signaturePath(signatureFile(id))).isNotEqualTo(original).isRegularFile();
+            status.setRollbackOnly();
+        });
+        assertThat(signaturePath(signatureFile(id))).isEqualTo(original).hasBinaryContent(png);
+        try (var paths = Files.list(storageDir.resolve("signatures"))) {
+            assertThat(paths).containsExactly(original);
+        }
+    }
+
+    @Test
+    void API_명세에_신청서_다운로드를_PDF_응답으로_표시한다() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/rentals/{rentalId}/application.pdf'].get"
+                        + ".responses['200'].content['application/pdf'].schema.format").value("binary"));
+    }
+
+    @Test
+    void 본인과_관리자만_저장된_신청서_원본을_내려받는다() throws Exception {
+        long id = apply();
+        long fileId = rentals.findById(id).orElseThrow().getApplicationFileId();
+        StoredFile file = files.findById(fileId).orElseThrow();
+        assertThat(file.getContentType()).isEqualTo("application/pdf");
+        assertThat(file.getStorageFilename()).matches("[0-9a-f-]{36}\\.enc");
+        byte[] encrypted = Files.readAllBytes(applicationPath(id));
+        assertThat(file.getSizeBytes()).isEqualTo(encrypted.length);
+        assertThat(new String(encrypted, 0, 5, StandardCharsets.US_ASCII)).isNotEqualTo("%PDF-");
+
+        mvc.perform(get(APPLICATION, id)).andExpect(status().isUnauthorized());
+        mvc.perform(get(APPLICATION, id).header(AUTH, otherToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.api.featureCode").value("RENTAL_APPLICATION"))
+                .andExpect(jsonPath("$.error.code").value("RENTAL_NOT_FOUND"));
+        mvc.perform(get("/api/v1/files/images/{id}", fileId))
+                .andExpect(content().bytes(new ClassPathResource("static/default-item-image.png").getContentAsByteArray()));
+
+        // 보관된 신청서는 다운로드할 때 서명이나 현재 계정 정보로 다시 만들지 않는다.
+        Files.delete(signaturePath(signatureFile(id)));
+        byte[] pdf = mvc.perform(get(APPLICATION, id).header(AUTH, token).accept(MediaType.APPLICATION_PDF))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"rental-" + id + "-application.pdf\""))
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var document = Loader.loadPDF(pdf)) {
+            assertThat(document.isEncrypted()).isFalse();
+            assertThat(new PDFTextStripper().getText(document)).contains("신청자", "노트북", "R-001", "발표 준비");
+        }
+        mvc.perform(get(APPLICATION, id).header(AUTH, admin)).andExpect(status().isOk())
+                .andExpect(content().bytes(pdf));
+        assertThat(applicationPath(id)).hasBinaryContent(encrypted);
+        try (var paths = Files.list(storageDir.resolve("applications"))) {
+            assertThat(paths).containsExactly(applicationPath(id));
+        }
+    }
+
+    @Test
+    void 다른_신청서로_교체된_파일은_권한_확인_후에도_반환하지_않는다() throws Exception {
+        long id = apply();
+        mvc.perform(request(itemId, today.plusDays(2), today.plusDays(3), "실습")
+                        .file(file(png)).header(AUTH, otherToken))
+                .andExpect(status().isCreated());
+        long otherId = jdbc.queryForObject("select rental_id from rentals where user_id = ?", Long.class, other.getId());
+        Files.write(applicationPath(id), Files.readAllBytes(applicationPath(otherId)));
+
+        mvc.perform(get(APPLICATION, id).header(AUTH, otherToken)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("RENTAL_NOT_FOUND"));
+        mvc.perform(get(APPLICATION, id).header(AUTH, token)).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("DOCUMENT_DECRYPTION_FAILED"));
+    }
+
+    @Test
+    void 기존_신청은_보존된_정보로_PDF를_생성하고_파일을_추가하지_않는다() throws Exception {
+        long id = apply();
+        long fileId = rentals.findById(id).orElseThrow().getApplicationFileId();
+        Files.delete(applicationPath(id));
+        jdbc.update("update rentals set application_file_id = null where rental_id = ?", id);
+        files.deleteById(fileId);
+        jdbc.update("update users set name = '변경된 이름' where user_id = ?", student.getId());
+        jdbc.update("update items set name = '변경된 물품' where item_id = ?", itemId);
+        byte[] pdf = mvc.perform(get(APPLICATION, id).header(AUTH, token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var document = Loader.loadPDF(pdf)) {
+            assertThat(new PDFTextStripper().getText(document))
+                    .contains("신청자", "노트북", "발표 준비").doesNotContain("변경된");
+        }
+        assertThat(files.count()).isOne();
+        assertThat(storageDir.resolve("applications")).isEmptyDirectory();
+    }
+
+    @Test
+    void 보관한_PDF가_유실되거나_다른_유형이면_재생성하지_않는다() throws Exception {
+        long id = apply();
+        Files.delete(applicationPath(id));
+        mvc.perform(get(APPLICATION, id).header(AUTH, token)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("FILE_NOT_FOUND"));
+        jdbc.update("update rentals set application_file_id = signature_file_id where rental_id = ?", id);
+        mvc.perform(get(APPLICATION, id).header(AUTH, admin)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("FILE_NOT_FOUND"));
+    }
+
+    @Test
+    void PDF_저장에_실패하면_신청과_서명을_남기지_않는다() throws Exception {
+        Files.createFile(storageDir.resolve("applications"));
+        mvc.perform(signed().header(AUTH, token)).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("FILE_STORAGE_FAILED"));
+        assertThat(rentals.count()).isZero();
+        assertThat(files.count()).isZero();
+        assertThat(storageDir.resolve("signatures")).isEmptyDirectory();
+    }
+
+    @Test
+    void 신청서에_표시할_수_없는_문자가_있으면_신청과_서명을_남기지_않는다() throws Exception {
+        mvc.perform(request(itemId, today, today.plusDays(1), "실습 🎥").file(file(png)).header(AUTH, token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("DOCUMENT_UNSUPPORTED_CHARACTER"));
+        assertThat(rentals.count()).isZero();
+        assertThat(files.count()).isZero();
+        assertThat(storageDir.resolve("signatures")).isEmptyDirectory();
     }
 
     @Test
@@ -176,15 +364,17 @@ class RentalApiTest {
     }
 
     @Test
-    void 신청_트랜잭션이_롤백되면_메타데이터와_실제_서명을_모두_삭제한다() {
+    void 신청_트랜잭션이_롤백되면_서명과_PDF를_함께_삭제한다() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             rentalService.apply(student.getId(), new RentalCreateRequest(itemId, today, today.plusDays(1), "수업", file(png)));
             assertThat(signaturePath(signatureFile(onlyId()))).isRegularFile();
+            assertThat(applicationPath(onlyId())).isRegularFile();
             status.setRollbackOnly();
         });
         assertThat(rentals.count()).isZero();
         assertThat(files.count()).isZero();
         assertThat(storageDir.resolve("signatures")).isEmptyDirectory();
+        assertThat(storageDir.resolve("applications")).isEmptyDirectory();
     }
 
     @Test
@@ -263,7 +453,7 @@ class RentalApiTest {
         for (String query : List.of("page=-1", "size=101", "size=0", "status=UNKNOWN")) {
             mvc.perform(get(RENTALS + "/me?" + query).header(AUTH, token)).andExpect(status().isBadRequest());
         }
-        assertThat(files.count()).isEqualTo(2);
+        assertThat(files.count()).isEqualTo(4);
     }
 
     @Test
@@ -300,7 +490,7 @@ class RentalApiTest {
     }
 
     @Test
-    void 동시_신청은_한_건의_신청과_서명만_저장한다() throws Exception {
+    void 동시_신청은_한_건의_신청과_서명과_PDF만_저장한다() throws Exception {
         var start = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var results = List.of(token, otherToken).stream().map(auth -> pool.submit(() -> {
@@ -311,10 +501,30 @@ class RentalApiTest {
                     .containsExactlyInAnyOrder(201, 409);
         }
         assertThat(rentals.count()).isOne();
-        assertThat(files.count()).isOne();
+        assertThat(files.findAll()).extracting(StoredFile::getType)
+                .containsExactlyInAnyOrder(FileType.RENTAL_SIGNATURE, FileType.RENTAL_APPLICATION);
+        try (var paths = Files.list(storageDir.resolve("applications"))) {
+            assertThat(paths).hasSize(1);
+        }
         try (var paths = Files.list(storageDir.resolve("signatures"))) {
             assertThat(paths).hasSize(1);
         }
+    }
+
+    private Path applicationPath(long rentalId) {
+        Long fileId = rentals.findById(rentalId).orElseThrow().getApplicationFileId();
+        StoredFile file = files.findByIdAndType(fileId, FileType.RENTAL_APPLICATION).orElseThrow();
+        return storageDir.resolve("applications").resolve(file.getStorageFilename());
+    }
+
+    private StoredFile restoreLegacySignature(long rentalId) throws IOException {
+        StoredFile file = signatureFile(rentalId);
+        Files.delete(signaturePath(file));
+        String name = UUID.randomUUID() + ".png";
+        Files.write(storageDir.resolve("signatures").resolve(name), png);
+        jdbc.update("update stored_files set storage_filename = ?, size_bytes = ? where file_id = ?",
+                name, png.length, file.getId());
+        return signatureFile(rentalId);
     }
 
     private StoredFile signatureFile(long rentalId) {

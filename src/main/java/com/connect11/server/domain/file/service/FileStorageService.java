@@ -22,12 +22,14 @@ public class FileStorageService {
         this.root = Path.of(storageDir).toAbsolutePath().normalize();
     }
 
-    public String store(FileType type, byte[] content) {
-        String filename = UUID.randomUUID() + ".png";
-        Path directory = directory(type);
-        Path target = directory.resolve(filename);
+    String newFilename(FileType type) {
+        return UUID.randomUUID() + type.getExtension();
+    }
+
+    void store(FileType type, String filename, byte[] content) {
         try {
-            Files.createDirectories(directory);
+            Path target = filePath(type, filename);
+            Files.createDirectories(target.getParent());
             var stream = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW);
             try (stream) {
                 stream.write(content);
@@ -36,7 +38,6 @@ public class FileStorageService {
                 delete(type, filename);
                 throw exception;
             }
-            return filename;
         } catch (IOException exception) {
             throw new BusinessException(FileErrorCode.FILE_STORAGE_FAILED);
         }
@@ -44,6 +45,18 @@ public class FileStorageService {
 
     public byte[] read(FileType type, String filename) throws IOException {
         return Files.readAllBytes(filePath(type, filename));
+    }
+
+    byte[] readLegacySignature(String filename) throws IOException {
+        return Files.readAllBytes(checkedPath(FileType.RENTAL_SIGNATURE, filename, ".png"));
+    }
+
+    void deleteLegacySignature(String filename) {
+        try {
+            Files.deleteIfExists(checkedPath(FileType.RENTAL_SIGNATURE, filename, ".png"));
+        } catch (IOException exception) {
+            log.warn("이관한 기존 서명 파일 삭제 실패 filename={}", filename, exception);
+        }
     }
 
     public void delete(FileType type, String filename) {
@@ -58,15 +71,23 @@ public class FileStorageService {
         return switch (type) {
             case ITEM_IMAGE -> root;
             case RENTAL_SIGNATURE -> root.resolve("signatures");
+            case RENTAL_APPLICATION -> root.resolve("applications");
         };
     }
 
     private Path filePath(FileType type, String filename) throws IOException {
-        if (filename == null || !filename.endsWith(".png")) {
+        return checkedPath(type, filename, type.getExtension());
+    }
+
+    private Path checkedPath(FileType type, String filename, String extension) throws IOException {
+        if (filename == null || !filename.endsWith(extension)) {
             throw new IOException("Invalid stored filename");
         }
         try {
-            UUID.fromString(filename.substring(0, filename.length() - 4));
+            String id = filename.substring(0, filename.length() - extension.length());
+            if (!UUID.fromString(id).toString().equals(id)) {
+                throw new IOException("Invalid stored filename");
+            }
         } catch (IllegalArgumentException exception) {
             throw new IOException("Invalid stored filename", exception);
         }

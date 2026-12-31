@@ -11,6 +11,9 @@ app:
     mode: log
   files:
     storage-dir: ${java.io.tmpdir}/village-file-test
+  document:
+    # 테스트 전용 키. 운영 설정에는 기본값을 두지 않는다.
+    encryption-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
   jwt:
     secret: test-only-jwt-secret-not-for-production-0123456789
   auth:

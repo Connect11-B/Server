@@ -49,9 +49,21 @@ public class StoredFile {
         file.type = type;
         file.originalFilename = originalFilename;
         file.storageFilename = storageFilename;
-        file.contentType = "image/png";
+        file.contentType = type.getContentType();
         file.sizeBytes = sizeBytes;
         file.createdAt = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
         return file;
+    }
+
+    public void replaceLegacySignature(String encryptedFilename, long encryptedSize) {
+        if (!isLegacySignature() || !encryptedFilename.endsWith(FileType.RENTAL_SIGNATURE.getExtension())) {
+            throw new IllegalStateException("기존 대여 서명만 암호화 파일로 교체할 수 있습니다.");
+        }
+        storageFilename = encryptedFilename;
+        sizeBytes = encryptedSize;
+    }
+
+    public boolean isLegacySignature() {
+        return type == FileType.RENTAL_SIGNATURE && storageFilename.endsWith(".png");
     }
 }
