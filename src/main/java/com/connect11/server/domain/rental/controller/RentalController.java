@@ -8,10 +8,15 @@ import com.connect11.server.domain.rental.service.RentalService;
 import com.connect11.server.global.common.ApiResponse;
 import com.connect11.server.global.common.ApiSpec;
 import com.connect11.server.global.security.AuthUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -71,5 +76,18 @@ public class RentalController {
     public ResponseEntity<byte[]> signature(@AuthenticationPrincipal AuthUser user, @PathVariable long rentalId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG)
                 .body(rentalService.signature(user, rentalId));
+    }
+
+    @Operation(summary = "기자재 대여 신청서 다운로드", description = "신청자 본인 또는 관리자만 조회할 수 있습니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "서명된 대여 신청서",
+            content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+                    schema = @Schema(type = "string", format = "binary")))
+    @GetMapping(value = "/{rentalId}/application.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> application(@AuthenticationPrincipal AuthUser user, @PathVariable long rentalId) {
+        byte[] pdf = rentalService.application(user, rentalId);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename("rental-" + rentalId + "-application.pdf").build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString()).contentLength(pdf.length).body(pdf);
     }
 }

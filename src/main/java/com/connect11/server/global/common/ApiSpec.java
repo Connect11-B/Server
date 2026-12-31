@@ -35,6 +35,7 @@ public enum ApiSpec implements CustomResponseKind {
     RENTAL_DETAIL("GET", "/api/v1/rentals/me/{rentalId}", "내 대여 상세 조회", HttpStatus.OK),
     RENTAL_CANCEL("POST", "/api/v1/rentals/{rentalId}/cancel", "대여 신청 취소", HttpStatus.OK),
     RENTAL_SIGNATURE("GET", "/api/v1/rentals/{rentalId}/signature", "대여 신청 서명 조회", HttpStatus.OK),
+    RENTAL_APPLICATION("GET", "/api/v1/rentals/{rentalId}/application.pdf", "대여 신청서 다운로드", HttpStatus.OK),
     ADMIN_RENTAL_LIST("GET", "/api/v1/admin/rentals", "관리자 대여 목록 조회", HttpStatus.OK),
     ADMIN_RENTAL_DETAIL("GET", "/api/v1/admin/rentals/{rentalId}", "관리자 대여 상세 조회", HttpStatus.OK),
     RENTAL_APPROVE("POST", "/api/v1/admin/rentals/{rentalId}/approve", "대여 승인", HttpStatus.OK),
@@ -59,7 +60,7 @@ public enum ApiSpec implements CustomResponseKind {
                 return spec;
             }
             if (spec != UNKNOWN && spec.method.equalsIgnoreCase(method) && spec.path.contains("{rentalId}")
-                    && uri.matches(spec.path.replace("{rentalId}", "[^/]+"))) {
+                    && uri.matches(spec.path.replace(".", "\\.").replace("{rentalId}", "[^/]+"))) {
                 return spec;
             }
         }
