@@ -1,5 +1,7 @@
 package com.connect11.server.domain.rental.service;
 
+import com.connect11.server.domain.document.dto.RentalApplicationForm;
+import com.connect11.server.domain.document.service.RentalApplicationPdf;
 import com.connect11.server.domain.file.service.FileService;
 import com.connect11.server.domain.item.entity.Item;
 import com.connect11.server.domain.item.entity.ItemOperationStatus;
@@ -36,6 +38,7 @@ public class RentalService {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private final RentalRepository rentalRepository;
     private final FileService fileService;
+    private final RentalApplicationPdf applicationPdf;
     private final SignatureValidator signatureValidator;
     private final ItemRepository itemRepository;
     private final UserRepository userRepository;
@@ -54,7 +57,10 @@ public class RentalService {
         Rental rental = Rental.apply(student, item, request.purpose(), request.desiredPickupDate(),
                 request.expectedReturnDate(), now());
         requireAvailability(rental);
-        rental.sign(fileService.storeRentalSignature(signature));
+        // 검증 후 다시 인코딩한 PNG를 그대로 사용해 보관된 서명과 신청서의 서명을 일치시킨다.
+        long signatureId = fileService.storeRentalSignature(signature);
+        long applicationId = fileService.storeRentalApplication(signatureId, generateApplication(rental, signature));
+        rental.attachSignedApplication(signatureId, applicationId);
         rentalRepository.save(rental);
         return RentalResponse.from(rental);
     }
@@ -70,12 +76,32 @@ public class RentalService {
     }
 
     public byte[] signature(AuthUser user, long id) {
+        return fileService.readRentalSignature(readableApplication(user, id).getSignatureFileId());
+    }
+
+    public byte[] application(AuthUser user, long id) {
+        Rental rental = readableApplication(user, id);
+        if (rental.getApplicationFileId() != null) {
+            return fileService.readRentalApplication(rental.getApplicationFileId(), rental.getSignatureFileId());
+        }
+        // V10 이전 신청은 당시 정보와 서명으로만 생성한다. 조회로 새 파일을 저장하지 않는다.
+        return generateApplication(rental, fileService.readRentalSignature(rental.getSignatureFileId()));
+    }
+
+    private byte[] generateApplication(Rental rental, byte[] signature) {
+        var form = new RentalApplicationForm(rental.getStudentNumber(), rental.getApplicantName(),
+                rental.getItemName(), rental.getAssetCode(), rental.getPurpose(), rental.getDesiredPickupDate(),
+                rental.getExpectedReturnDate(), rental.getCreatedAt().toLocalDate());
+        return applicationPdf.generate(form, signature);
+    }
+
+    private Rental readableApplication(AuthUser user, long id) {
         requireId(id);
         var rental = user.role() == Role.ADMIN
                 ? rentalRepository.findByIdAndUserIsNotNull(id)
                 : rentalRepository.findByIdAndUserId(id, user.userId());
-        long fileId = rental.map(Rental::getSignatureFileId).orElseThrow(RentalService::notFound);
-        return fileService.readRentalSignature(fileId);
+        return rental.filter(application -> application.getSignatureFileId() != null)
+                .orElseThrow(RentalService::notFound);
     }
 
     @Transactional

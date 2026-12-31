@@ -43,6 +43,9 @@ public class Rental {
     @Column(name = "signature_file_id", nullable = false, unique = true, updatable = false)
     private Long signatureFileId;
 
+    @Column(name = "application_file_id", unique = true, updatable = false)
+    private Long applicationFileId;
+
     // 가입 정보와 물품명이 변경되어도 서명 당시 신청 내용을 유지한다.
     @Column(name = "applicant_name", nullable = false, updatable = false, length = 50)
     private String applicantName;
@@ -101,11 +104,12 @@ public class Rental {
         return rental;
     }
 
-    public void sign(long fileId) {
-        if (signatureFileId != null || id != null) {
+    public void attachSignedApplication(long signatureFileId, long applicationFileId) {
+        if (this.signatureFileId != null || id != null) {
             throw new BusinessException(RentalErrorCode.RENTAL_STATUS_CONFLICT);
         }
-        signatureFileId = fileId;
+        this.signatureFileId = signatureFileId;
+        this.applicationFileId = applicationFileId;
     }
 
     public void cancel() {
