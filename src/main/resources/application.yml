@@ -48,3 +48,5 @@ app:
     name: ${ADMIN_NAME:관리자}
   files:
     storage-dir: ${FILE_STORAGE_DIR:/var/lib/village/files}
+  document:
+    encryption-key: ${DOCUMENT_ENCRYPTION_KEY:}
