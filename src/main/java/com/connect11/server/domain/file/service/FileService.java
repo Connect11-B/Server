@@ -1,5 +1,6 @@
 package com.connect11.server.domain.file.service;
 
+import com.connect11.server.domain.document.service.RentalApplicationCipher;
 import com.connect11.server.domain.file.dto.FileUploadResponse;
 import com.connect11.server.domain.file.entity.FileType;
 import com.connect11.server.domain.file.entity.StoredFile;
@@ -11,6 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.NoSuchFileException;
+import java.util.Arrays;
 import java.util.Optional;
 import javax.imageio.ImageIO;
 import org.springframework.core.io.ClassPathResource;
@@ -29,15 +31,18 @@ public class FileService {
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
     private final StoredFileRepository fileRepository;
     private final FileStorageService storageService;
+    private final RentalApplicationCipher applicationCipher;
 
-    public FileService(StoredFileRepository fileRepository, FileStorageService storageService) {
+    public FileService(StoredFileRepository fileRepository, FileStorageService storageService,
+                       RentalApplicationCipher applicationCipher) {
         this.fileRepository = fileRepository;
         this.storageService = storageService;
+        this.applicationCipher = applicationCipher;
     }
 
     @Transactional
     public FileUploadResponse upload(MultipartFile upload, FileType type) {
-        if (upload == null || upload.isEmpty() || upload.getSize() == 0) {
+        if (type != FileType.ITEM_IMAGE || upload == null || upload.isEmpty() || upload.getSize() == 0) {
             throw new BusinessException(FileErrorCode.INVALID_FILE);
         }
         if (upload.getSize() > MAX_SIZE) {
@@ -56,17 +61,36 @@ public class FileService {
             throw new BusinessException(FileErrorCode.INVALID_FILE);
         }
         String originalFilename = originalFilename(upload.getOriginalFilename());
-        long id = storePng(type, originalFilename, content);
+        long id = store(type, originalFilename, content);
         return new FileUploadResponse(id, "/api/v1/files/images/" + id);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public long storeRentalSignature(byte[] validatedPng) {
-        return storePng(FileType.RENTAL_SIGNATURE, "signature.png", validatedPng);
+        // 서명 파일 ID가 인증 데이터에 필요하므로 동일 트랜잭션에서 메타데이터를 먼저 저장한다.
+        FileType type = FileType.RENTAL_SIGNATURE;
+        String filename = storageService.newFilename(type);
+        StoredFile file = fileRepository.saveAndFlush(StoredFile.create(type, "signature.png", filename,
+                applicationCipher.encryptedSize(validatedPng.length)));
+        byte[] encrypted = applicationCipher.encryptSignature(file.getId(), validatedPng);
+        writeFile(type, filename, encrypted);
+        return file.getId();
     }
 
-    private long storePng(FileType type, String originalFilename, byte[] content) {
-        String filename = storageService.store(type, content);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long storeRentalApplication(long signatureFileId, byte[] pdf) {
+        byte[] encrypted = applicationCipher.encrypt(signatureFileId, pdf);
+        return store(FileType.RENTAL_APPLICATION, "application.pdf", encrypted);
+    }
+
+    private long store(FileType type, String originalFilename, byte[] content) {
+        String filename = storageService.newFilename(type);
+        writeFile(type, filename, content);
+        return fileRepository.saveAndFlush(StoredFile.create(type, originalFilename, filename, content.length)).getId();
+    }
+
+    private void writeFile(FileType type, String filename, byte[] content) {
+        storageService.store(type, filename, content);
         // 파일 메타데이터가 저장된 뒤 대여 신청이 실패해도 실제 파일을 함께 정리한다.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -76,20 +100,67 @@ public class FileService {
                 }
             }
         });
-        return fileRepository.saveAndFlush(StoredFile.create(type, originalFilename, filename, content.length)).getId();
     }
 
     @Transactional(readOnly = true)
     public byte[] readRentalSignature(long fileId) {
-        StoredFile signature = fileRepository.findByIdAndType(fileId, FileType.RENTAL_SIGNATURE)
+        StoredFile file = privateFile(fileId, FileType.RENTAL_SIGNATURE);
+        byte[] content = readPrivateFile(file);
+        return file.isLegacySignature() ? content : applicationCipher.decryptSignature(fileId, content);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] readRentalApplication(long fileId, long signatureFileId) {
+        StoredFile file = privateFile(fileId, FileType.RENTAL_APPLICATION);
+        return applicationCipher.decrypt(signatureFileId, readPrivateFile(file));
+    }
+
+    private StoredFile privateFile(long fileId, FileType type) {
+        return fileRepository.findByIdAndType(fileId, type)
                 .orElseThrow(() -> new BusinessException(FileErrorCode.FILE_NOT_FOUND));
+    }
+
+    private byte[] readPrivateFile(StoredFile file) {
         try {
-            return storageService.read(signature.getType(), signature.getStorageFilename());
+            // 암호화 전 형식은 DB에 등록된 기존 PNG에만 허용한다. 복호화 실패 시 평문으로 재시도하지 않는다.
+            if (file.isLegacySignature()) {
+                byte[] png = storageService.readLegacySignature(file.getStorageFilename());
+                if (png.length != file.getSizeBytes() || !isPng(png)) {
+                    throw new BusinessException(FileErrorCode.FILE_READ_FAILED);
+                }
+                return png;
+            }
+            return storageService.read(file.getType(), file.getStorageFilename());
         } catch (NoSuchFileException exception) {
             throw new BusinessException(FileErrorCode.FILE_NOT_FOUND);
         } catch (IOException exception) {
             throw new BusinessException(FileErrorCode.FILE_READ_FAILED);
         }
+    }
+
+    @Transactional
+    public Optional<Long> encryptNextLegacySignature(long afterId) {
+        return fileRepository.findFirstByTypeAndIdGreaterThanAndStorageFilenameEndingWithOrderByIdAsc(
+                FileType.RENTAL_SIGNATURE, afterId, ".png").map(file -> {
+            String original = file.getStorageFilename();
+            byte[] png = readPrivateFile(file);
+            byte[] encrypted = applicationCipher.encryptSignature(file.getId(), png);
+            String filename = storageService.newFilename(FileType.RENTAL_SIGNATURE);
+            writeFile(FileType.RENTAL_SIGNATURE, filename, encrypted);
+
+            // PDF도 이 ID로 인증하므로 기존 행을 유지하고, 디스크에서 다시 읽어 원본과 대조한다.
+            file.replaceLegacySignature(filename, encrypted.length);
+            if (!Arrays.equals(png, applicationCipher.decryptSignature(file.getId(), readPrivateFile(file)))) {
+                throw new BusinessException(FileErrorCode.FILE_STORAGE_FAILED);
+            }
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    storageService.deleteLegacySignature(original);
+                }
+            });
+            return file.getId();
+        });
     }
 
     @Transactional(readOnly = true)
